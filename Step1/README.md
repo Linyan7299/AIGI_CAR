@@ -1,4 +1,4 @@
-# Step 1 · 车体组装与硬件确认
+﻿# Step 1 · 车体组装与硬件确认
 
 > 日期：2026-12-10　｜　阶段：硬件搭建完成，等待新主控到货
 
@@ -51,17 +51,17 @@
 | SWD | J1：PA13 / PA14 / 3V3 / GND / BOOT0 |
 | 板载 LED | PA8（低电平亮） |
 
-完整表格见 [引脚与接线表](00-硬件与接线.md)。
+完整表格见 [引脚与接线表](../manue/00-硬件与接线.md)。
 
 ## 5. 照片
 
 | 整车 | 侧面 |
 |---|---|
-| ![整车](../assets/car_overview.jpg) | ![侧面](../assets/car_side.jpg) |
+| ![整车](assets/car_overview.jpg) | ![侧面](assets/car_side.jpg) |
 
 | 驱动板安装 | 电机 6 芯插头 |
 |---|---|
-| ![驱动板](../assets/tb6612_installed.jpg) | ![插头](../assets/motor_connector.jpg) |
+| ![驱动板](assets/tb6612_installed.jpg) | ![插头](assets/motor_connector.jpg) |
 
 ## 6. 代码
 
@@ -81,3 +81,4 @@
 2. 接 5V/GND，量电压（无万用表，用板载 PWR 灯 + 程序运行判断）
 3. 按引脚表接线 → 单轮 → 双轮 → 编码器 → 蓝牙 → MPU
 4. 每步记录现象，写入 `docs/` 对应章节
+
