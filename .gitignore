@@ -1,0 +1,25 @@
+# Keil / MDK
+Objects/
+Listings/
+*.uvguix.*
+*.axf
+*.hex
+*.bin
+*.map
+*.dep
+*.crf
+*.o
+*.d
+*.lnp
+*.sct
+*.build_log.htm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 系统
+Thumbs.db
+desktop.ini
+.DS_Store
