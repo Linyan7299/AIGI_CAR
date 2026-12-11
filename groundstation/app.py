@@ -1,0 +1,350 @@
+# -*- coding: utf-8 -*-
+"""AEAI 小车地面站 v1 —— tkinter 实时轨迹 / 遥测 / 点击到点。"""
+import csv
+import math
+import queue
+import time
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+import sources
+
+BG = "#eef1f6"
+PANEL = "#ffffff"
+INK = "#1f2937"
+MUTED = "#6b7280"
+ACCENT = "#1f3864"
+GREEN = "#2e7d32"
+RED = "#c62828"
+GRID = "#dbe2ec"
+GRID_MAJOR = "#b9c4d4"
+
+WORLD_MM = 3000.0          # 场地 3m × 3m
+CANVAS_PAD = 46
+
+
+class GroundStation(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("AEAI 小车地面站 v1")
+        self.geometry("1180x800")
+        self.minsize(1000, 700)
+        self.configure(bg=BG)
+
+        self.source = None
+        self.poses = queue.Queue()
+        self.trail = []
+        self.target = None
+        self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
+        self.scale = 0.2
+        self.off_x = 0.0
+        self.off_y = 0.0
+        self._frame_count = 0
+        self._fps = 0.0
+        self._fps_t0 = time.time()
+
+        self._build_ui()
+        self._start_sim()
+        self.after(40, self._tick)
+
+    # ---------------- UI ----------------
+    def _build_ui(self):
+        head = tk.Frame(self, bg=ACCENT, height=56)
+        head.pack(fill="x")
+        head.pack_propagate(False)
+        tk.Label(head, text="AEAI 小车地面站", bg=ACCENT, fg="white",
+                 font=("Microsoft YaHei", 15, "bold")).pack(side="left", padx=18)
+        tk.Label(head, text="位置 · 姿态 · 速度 · 轨迹 · 点击到点", bg=ACCENT,
+                 fg="#c7d2e8", font=("Microsoft YaHei", 9)).pack(side="left")
+
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill="both", expand=True, padx=12, pady=12)
+
+        left = tk.Frame(body, bg=PANEL, highlightbackground="#d5dce8",
+                        highlightthickness=1)
+        left.pack(side="left", fill="both", expand=True)
+        self.canvas = tk.Canvas(left, bg=PANEL, highlightthickness=0, cursor="crosshair")
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Configure>", lambda e: self._redraw())
+        self.canvas.bind("<Button-1>", self._on_click)
+
+        right = tk.Frame(body, bg=BG, width=330)
+        right.pack(side="right", fill="y", padx=(12, 0))
+        right.pack_propagate(False)
+        self._build_panel(right)
+
+        self.status = tk.Label(self, text="就绪", anchor="w", bg=BG, fg=MUTED,
+                               font=("Microsoft YaHei", 9))
+        self.status.pack(fill="x", padx=14, pady=(0, 6))
+
+    def _build_panel(self, p):
+        card = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
+        card.pack(fill="x")
+
+        tk.Label(card, text="连接", bg=PANEL, fg=ACCENT,
+                 font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(10, 2))
+
+        row = tk.Frame(card, bg=PANEL)
+        row.pack(fill="x", padx=12)
+        self.mode = tk.StringVar(value="sim")
+        tk.Radiobutton(row, text="模拟", variable=self.mode, value="sim",
+                       command=self._on_mode, bg=PANEL, font=("Microsoft YaHei", 9)).pack(side="left")
+        tk.Radiobutton(row, text="串口", variable=self.mode, value="serial",
+                       command=self._on_mode, bg=PANEL, font=("Microsoft YaHei", 9)).pack(side="left", padx=8)
+
+        row2 = tk.Frame(card, bg=PANEL)
+        row2.pack(fill="x", padx=12, pady=6)
+        self.port = ttk.Combobox(row2, width=12, state="readonly", values=self._ports())
+        self.port.pack(side="left")
+        tk.Button(row2, text="刷新", command=self._refresh_ports, relief="flat",
+                  bg="#e7ecf5", font=("Microsoft YaHei", 9)).pack(side="left", padx=4)
+        self.btn_conn = tk.Button(row2, text="连接", command=self._toggle_conn,
+                                  relief="flat", bg=ACCENT, fg="white",
+                                  font=("Microsoft YaHei", 9, "bold"), width=6)
+        self.btn_conn.pack(side="left")
+        self.port.configure(state="disabled")
+        tk.Label(card, text="", bg=PANEL, height=1).pack()
+
+        tel = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
+        tel.pack(fill="x", pady=(12, 0))
+        tk.Label(tel, text="遥测", bg=PANEL, fg=ACCENT,
+                 font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(10, 4))
+        self.vals = {}
+        for key, label, unit in [("x", "X", "mm"), ("y", "Y", "mm"),
+                                 ("yaw", "航向", "°"), ("v", "速度", "m/s"),
+                                 ("dist", "距目标", "mm")]:
+            r = tk.Frame(tel, bg=PANEL)
+            r.pack(fill="x", padx=12, pady=2)
+            tk.Label(r, text=label, bg=PANEL, fg=MUTED, width=6, anchor="w",
+                     font=("Microsoft YaHei", 9)).pack(side="left")
+            v = tk.Label(r, text="--", bg=PANEL, fg=INK, anchor="e",
+                         font=("Consolas", 12, "bold"))
+            v.pack(side="right")
+            tk.Label(r, text=unit, bg=PANEL, fg=MUTED, width=3, anchor="w",
+                     font=("Microsoft YaHei", 8)).pack(side="right")
+            self.vals[key] = v
+        tk.Label(tel, text="", bg=PANEL, height=1).pack()
+
+        ops = tk.Frame(p, bg=BG)
+        ops.pack(fill="x", pady=(12, 0))
+        tk.Button(ops, text="急停", command=self._estop, relief="flat", bg=RED, fg="white",
+                  font=("Microsoft YaHei", 10, "bold")).pack(side="left", fill="x", expand=True)
+        tk.Button(ops, text="清轨迹", command=self._clear, relief="flat", bg="#e7ecf5",
+                  font=("Microsoft YaHei", 9)).pack(side="left", padx=6)
+        tk.Button(ops, text="导出", command=self._export, relief="flat", bg="#e7ecf5",
+                  font=("Microsoft YaHei", 9)).pack(side="left")
+
+        logf = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
+        logf.pack(fill="both", expand=True, pady=(12, 0))
+        tk.Label(logf, text="日志", bg=PANEL, fg=ACCENT,
+                 font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
+        self.logbox = tk.Text(logf, height=8, relief="flat", bg=PANEL, fg=MUTED,
+                              font=("Consolas", 8), state="disabled", wrap="none")
+        self.logbox.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+
+    # ---------------- 数据源 ----------------
+    def _ports(self):
+        try:
+            from serial.tools import list_ports
+            return [p.device for p in list_ports.comports()] or ["（无）"]
+        except Exception:
+            return ["（无）"]
+
+    def _refresh_ports(self):
+        self.port["values"] = self._ports()
+        self._log("已刷新串口列表")
+
+    def _on_mode(self):
+        if self.mode.get() == "serial":
+            self.port.configure(state="readonly")
+        else:
+            self.port.configure(state="disabled")
+
+    def _start_sim(self):
+        self._stop_source()
+        self.source = sources.SimSource()
+        self.source.start()
+        self._log("模拟模式已启动")
+
+    def _stop_source(self):
+        if self.source:
+            try:
+                self.source.stop()
+            except Exception:
+                pass
+            self.source = None
+
+    def _toggle_conn(self):
+        if self.source:
+            self._stop_source()
+            self.btn_conn.configure(text="连接", bg=ACCENT)
+            self._log("已断开")
+            return
+        if self.mode.get() == "sim":
+            self._start_sim()
+            self.btn_conn.configure(text="断开", bg=RED)
+            return
+        port = self.port.get()
+        if not port or port.startswith("（"):
+            messagebox.showwarning("串口", "没有可用串口")
+            return
+        try:
+            self.source = sources.SerialSource(port)
+        except Exception as exc:
+            messagebox.showerror("串口", str(exc))
+            return
+        self.btn_conn.configure(text="断开", bg=RED)
+        self._log(f"已连接 {port} @115200")
+
+    # ---------------- 交互 ----------------
+    def _on_click(self, event):
+        if not self.source:
+            return
+        x_mm, y_mm = self._to_world(event.x, event.y)
+        if not (0 <= x_mm <= WORLD_MM and 0 <= y_mm <= WORLD_MM):
+            return
+        self.target = (x_mm, y_mm)
+        self.source.send_target(x_mm, y_mm)
+        self._log(f"下发目标 ({x_mm:.0f}, {y_mm:.0f}) mm")
+        self._redraw()
+
+    def _estop(self):
+        if self.source:
+            self.source.emergency_stop()
+        self.target = None
+        self._log("急停")
+        self._redraw()
+
+    def _clear(self):
+        self.trail.clear()
+        self._redraw()
+        self._log("轨迹已清空")
+
+    def _export(self):
+        if not self.trail:
+            messagebox.showinfo("导出", "还没有轨迹")
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".csv",
+                                            filetypes=[("CSV", "*.csv")],
+                                            initialfile="trajectory.csv")
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f)
+            w.writerow(["t", "x_mm", "y_mm", "yaw_deg"])
+            for t, x, y, yaw in self.trail:
+                w.writerow([f"{t:.3f}", f"{x:.1f}", f"{y:.1f}", f"{yaw:.2f}"])
+        self._log(f"已导出 {len(self.trail)} 点")
+
+    # ---------------- 坐标 ----------------
+    def _update_transform(self):
+        w = max(self.canvas.winfo_width(), 10)
+        h = max(self.canvas.winfo_height(), 10)
+        self.scale = min((w - 2 * CANVAS_PAD) / WORLD_MM,
+                         (h - 2 * CANVAS_PAD) / WORLD_MM)
+        self.off_x = (w - WORLD_MM * self.scale) / 2
+        self.off_y = (h - WORLD_MM * self.scale) / 2
+
+    def _to_canvas(self, x_mm, y_mm):
+        return (self.off_x + x_mm * self.scale,
+                self.canvas.winfo_height() - self.off_y - y_mm * self.scale)
+
+    def _to_world(self, cx, cy):
+        x = (cx - self.off_x) / self.scale
+        y = (self.canvas.winfo_height() - self.off_y - cy) / self.scale
+        return x, y
+
+    # ---------------- 绘制 ----------------
+    def _redraw(self):
+        c = self.canvas
+        self._update_transform()
+        c.delete("all")
+
+        for i in range(0, int(WORLD_MM) + 1, 500):
+            x0, y0 = self._to_canvas(i, 0)
+            x1, y1 = self._to_canvas(i, WORLD_MM)
+            c.create_line(x0, y0, x1, y1,
+                          fill=GRID_MAJOR if i % 1000 == 0 else GRID)
+            x0, y0 = self._to_canvas(0, i)
+            x1, y1 = self._to_canvas(WORLD_MM, i)
+            c.create_line(x0, y0, x1, y1,
+                          fill=GRID_MAJOR if i % 1000 == 0 else GRID)
+        for i in range(0, int(WORLD_MM) + 1, 1000):
+            x0, y0 = self._to_canvas(i, 0)
+            c.create_text(x0, y0 + 14, text=f"{i/1000:.0f}m", fill=MUTED,
+                          font=("Microsoft YaHei", 7))
+
+        if len(self.trail) > 1:
+            pts = []
+            for _, x, y, _ in self.trail[-2000:]:
+                pts.extend(self._to_canvas(x, y))
+            c.create_line(*pts, fill=GREEN, width=2, smooth=False)
+
+        if self.target:
+            tx, ty = self._to_canvas(*self.target)
+            c.create_oval(tx - 7, ty - 7, tx + 7, ty + 7, outline=RED, width=2)
+            c.create_line(tx - 12, ty, tx + 12, ty, fill=RED)
+            c.create_line(tx, ty - 12, tx, ty + 12, fill=RED)
+
+        rx, ry = self._to_canvas(self.pose["x"], self.pose["y"])
+        a = math.radians(self.pose["yaw"])
+        L, W = 130 * self.scale, 70 * self.scale
+        pts = [(rx + L * math.cos(a), ry - L * math.sin(a)),
+               (rx - W * 0.6 * math.sin(a), ry - W * 0.6 * math.cos(a)),
+               (rx + W * 0.6 * math.sin(a), ry + W * 0.6 * math.cos(a))]
+        c.create_polygon(*[v for p in pts for v in p], fill=ACCENT, outline="white", width=2)
+
+    # ---------------- 主循环 ----------------
+    def _tick(self):
+        if self.source:
+            drained = 0
+            while True:
+                try:
+                    p = self.source.q.get_nowait()
+                except queue.Empty:
+                    break
+                self.pose = p
+                self.trail.append((time.time(), p["x"], p["y"], p["yaw"]))
+                if len(self.trail) > 6000:
+                    del self.trail[:1000]
+                drained += 1
+            if drained:
+                self._frame_count += drained
+                self._update_labels()
+                self._redraw()
+
+        now = time.time()
+        if now - self._fps_t0 >= 1.0:
+            self._fps = self._frame_count / (now - self._fps_t0)
+            self._frame_count = 0
+            self._fps_t0 = now
+            self.status.configure(
+                text=f"{self.source.name if self.source else '未连接'} ｜ 帧率 {self._fps:.0f} Hz ｜ "
+                     f"轨迹 {len(self.trail)} 点 ｜ 场地 3×3 m")
+        self.after(40, self._tick)
+
+    def _update_labels(self):
+        p = self.pose
+        self.vals["x"].configure(text=f"{p['x']:.0f}")
+        self.vals["y"].configure(text=f"{p['y']:.0f}")
+        self.vals["yaw"].configure(text=f"{p['yaw']:.1f}")
+        self.vals["v"].configure(text=f"{p['v']/1000:.2f}")
+        if self.target:
+            d = math.hypot(self.target[0] - p["x"], self.target[1] - p["y"])
+            self.vals["dist"].configure(text=f"{d:.0f}")
+        else:
+            self.vals["dist"].configure(text="--")
+
+    def _log(self, msg):
+        self.logbox.configure(state="normal")
+        self.logbox.insert("end", time.strftime("%H:%M:%S ") + msg + "\n")
+        lines = int(self.logbox.index("end-1c").split(".")[0])
+        if lines > 200:
+            self.logbox.delete("1.0", "50.0")
+        self.logbox.see("end")
+        self.logbox.configure(state="disabled")
+
+
+if __name__ == "__main__":
+    app = GroundStation()
+    app.mainloop()

@@ -1,0 +1,107 @@
+# -*- coding: utf-8 -*-
+"""数据源：模拟器 / 串口。两者对外接口一致，界面只认 on_pose。"""
+import math
+import queue
+import random
+import threading
+import time
+
+from protocol import FrameParser, TYPE_POSE, decode_pose, encode_stop, encode_target
+
+
+class SimSource:
+    """虚拟小车：朝目标点走，带一点噪声，用于没有硬件时调界面。"""
+
+    name = "模拟"
+
+    def __init__(self):
+        self.q = queue.Queue()
+        self.x = 500.0
+        self.y = 500.0
+        self.yaw = 0.0
+        self.v = 0.0
+        self.target = None
+        self._run = False
+        self._th = None
+
+    def start(self):
+        self._run = True
+        self._th = threading.Thread(target=self._loop, daemon=True)
+        self._th.start()
+
+    def stop(self):
+        self._run = False
+
+    def send_target(self, x_mm, y_mm):
+        self.target = (float(x_mm), float(y_mm))
+
+    def emergency_stop(self):
+        self.target = None
+        self.v = 0.0
+
+    def _loop(self):
+        dt = 0.02
+        while self._run:
+            if self.target:
+                dx = self.target[0] - self.x
+                dy = self.target[1] - self.y
+                dist = math.hypot(dx, dy)
+                if dist < 40:
+                    self.target = None
+                    self.v = 0.0
+                else:
+                    want = math.degrees(math.atan2(dy, dx))
+                    err = (want - self.yaw + 540) % 360 - 180
+                    turn = max(-120.0, min(120.0, err * 3.0))
+                    self.yaw = (self.yaw + turn * dt) % 360
+                    self.v = min(300.0, 60.0 + dist * 0.6) * max(0.15, 1 - abs(err) / 120)
+                    self.x += self.v * math.cos(math.radians(self.yaw)) * dt
+                    self.y += self.v * math.sin(math.radians(self.yaw)) * dt
+            else:
+                self.v *= 0.9
+
+            self.x = max(0, min(3000, self.x + random.uniform(-0.6, 0.6)))
+            self.y = max(0, min(3000, self.y + random.uniform(-0.6, 0.6)))
+
+            self.q.put({"x": self.x, "y": self.y, "yaw": self.yaw, "v": self.v})
+            time.sleep(dt)
+
+
+class SerialSource:
+    """真实串口：解析 POSE，发送 TARGET / STOP。"""
+
+    name = "串口"
+
+    def __init__(self, port, baud=115200):
+        import serial
+        self.q = queue.Queue()
+        self.ser = serial.Serial(port, baud, timeout=0.05)
+        self.parser = FrameParser()
+        self._run = True
+        self._th = threading.Thread(target=self._loop, daemon=True)
+        self._th.start()
+
+    def _loop(self):
+        while self._run:
+            try:
+                data = self.ser.read(256)
+            except Exception:
+                break
+            if not data:
+                continue
+            for ftype, payload in self.parser.feed(data):
+                if ftype == TYPE_POSE and len(payload) == 8:
+                    self.q.put(decode_pose(payload))
+
+    def send_target(self, x_mm, y_mm):
+        self.ser.write(encode_target(x_mm, y_mm))
+
+    def emergency_stop(self):
+        self.ser.write(encode_stop())
+
+    def stop(self):
+        self._run = False
+        try:
+            self.ser.close()
+        except Exception:
+            pass

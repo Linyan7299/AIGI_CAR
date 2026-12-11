@@ -50,3 +50,26 @@
 失败的尝试与原因一并保留，不做事后美化。
 
 
+
+## 最终固件（firmware/car）
+
+| 模块 | 作用 |
+|---|---|
+| Motor / PWM / Encoder | 双轮驱动、10kHz PWM、TIM3/TIM4 编码器 |
+| MPU6050 / Attitude | 六轴读取、互补滤波姿态 |
+| Nav | 到点导航（方位角 + 差速） |
+| PID | 轮速闭环 |
+| Protocol / Serial2 | AA55 帧协议、USART2 蓝牙 |
+| Millis / Common | 1ms 时基、限幅/滤波工具 |
+
+编译：Keil 打开 `firmware/car/gc.uvprojx`，Device=STM32F103RC，HD 启动文件。
+
+## 地面站（groundstation）
+
+Python + tkinter，运行：
+
+```
+python app.py
+```
+
+功能：串口连接、实时轨迹、位姿显示、点击下发目标、急停。
