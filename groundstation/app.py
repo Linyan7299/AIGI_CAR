@@ -47,7 +47,9 @@ class GroundStation(tk.Tk):
         self._drive_job = None
         self._build_ui()
         self._start_sim()
-        for k, name in (("Up", "up"), ("Down", "down"),
+        self.focus_set()
+        for k, name in (("W", "up"), ("S", "down"), ("A", "left"), ("D", "right"),
+                        ("Up", "up"), ("Down", "down"),
                         ("Left", "left"), ("Right", "right"),
                         ("w", "up"), ("s", "down"), ("a", "left"), ("d", "right"),
                         ("W", "up"), ("S", "down"), ("A", "left"), ("D", "right")):
@@ -164,6 +166,20 @@ class GroundStation(tk.Tk):
         tk.Label(tip, text="空格 = 急停   松开方向键自动刹车", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12, pady=(0, 8))
 
+        # D-PAD：鼠标按住驱动，不依赖键盘焦点
+        dp = tk.Frame(tip, bg=PANEL)
+        dp.pack(fill="x", padx=12, pady=(0, 8))
+        tk.Label(dp, text="屏幕按钮（鼠标按住）", bg=PANEL, fg=MUTED,
+                 font=("Microsoft YaHei", 8)).grid(row=0, column=0, columnspan=3, sticky="w")
+        for r, c, text, name in ((1, 1, "W", "up"), (2, 0, "A", "left"),
+                                 (2, 1, "S", "down"), (2, 2, "D", "right")):
+            b = tk.Button(dp, text=text, width=6, bg="#e7ecf5", relief="flat",
+                          font=("Microsoft YaHei", 11, "bold"))
+            b.grid(row=r, column=c, padx=2, pady=2)
+            b.bind("<ButtonPress-1>", lambda e, n=name: self._key(n, True))
+            b.bind("<ButtonRelease-1>", lambda e, n=name: self._key(n, False))
+            b.bind("<Leave>", lambda e, n=name: self._key(n, False))
+
         ledf = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
         ledf.pack(fill="x", pady=(12, 0))
         tk.Label(ledf, text="板载 LED 亮度", bg=PANEL, fg=ACCENT,
@@ -271,6 +287,7 @@ class GroundStation(tk.Tk):
         self.after(0, self._conn_fail, errs)
 
     def _conn_ok(self, port, baud, src):
+        self.focus_set()
         self._connecting = False
         self.source = src
         self.btn_conn.configure(text="断开", bg=RED)
@@ -283,7 +300,10 @@ class GroundStation(tk.Tk):
 
     # ---------------- 键盘遥控 ----------------
     def _key(self, name, down):
+        names = {"up": "前进", "down": "后退", "left": "左转", "right": "右转"}
         if down:
+            if name not in self.keys:
+                self._log("按下 " + names.get(name, name))
             self.keys.add(name)
         else:
             self.keys.discard(name)
@@ -293,6 +313,7 @@ class GroundStation(tk.Tk):
             self.after_cancel(self._drive_job)
             self._drive_job = None
             self._send_drive(0, 0)
+            self._log("松开 → 停")
 
     def _drive_tick(self):
         v = 0.0
@@ -302,9 +323,9 @@ class GroundStation(tk.Tk):
         if "down" in self.keys:
             v -= 220.0
         if "left" in self.keys:
-            w -= 150.0
-        if "right" in self.keys:
             w += 150.0
+        if "right" in self.keys:
+            w -= 150.0
         self._send_drive(int(v - w), int(v + w))
         self._drive_job = self.after(50, self._drive_tick)
 
@@ -336,6 +357,7 @@ class GroundStation(tk.Tk):
 
     # ---------------- 交互 ----------------
     def _on_click(self, event):
+        self.focus_force()
         if not self.source:
             return
         x_mm, y_mm = self._to_world(event.x, event.y)

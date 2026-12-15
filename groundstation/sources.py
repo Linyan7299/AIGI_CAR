@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """数据源：模拟器 / 串口。两者对外接口一致，界面只认 on_pose。"""
 import math
 import queue
@@ -97,18 +97,41 @@ class SerialSource:
     def __init__(self, port, baud=115200):
         import serial
         self.q = queue.Queue()
-        self.ser = serial.Serial(port, baud, timeout=0.05)
+        self.ser = serial.Serial(port, baud, timeout=0.05, write_timeout=0.05)
         self.parser = FrameParser()
+        self.txq = queue.Queue()
         self._run = True
         self._th = threading.Thread(target=self._loop, daemon=True)
         self._th.start()
+        self._tw = threading.Thread(target=self._writer, daemon=True)
+        self._tw.start()
+
+    def _writer(self):
+        while self._run:
+            try:
+                data = self.txq.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            try:
+                self.ser.write(data)
+            except Exception:
+                pass
+
+    def _send(self, frame):
+        try:
+            while self.txq.qsize() > 8:
+                self.txq.get_nowait()
+            self.txq.put(frame)
+        except Exception:
+            pass
 
     def _loop(self):
         while self._run:
             try:
                 data = self.ser.read(256)
             except Exception:
-                break
+                time.sleep(0.2)
+                continue
             if not data:
                 continue
             for ftype, payload in self.parser.feed(data):
@@ -118,19 +141,19 @@ class SerialSource:
                     self.q.put({"led": payload[0]})
 
     def send_target(self, x_mm, y_mm):
-        self.ser.write(encode_target(x_mm, y_mm))
+        self._send(encode_target(x_mm, y_mm))
 
     def send_drive(self, vl, vr):
-        self.ser.write(encode_drive(vl, vr))
+        self._send(encode_drive(vl, vr))
 
     def send_spin(self, deg):
-        self.ser.write(encode_spin(deg))
+        self._send(encode_spin(deg))
 
     def send_led(self, duty):
-        self.ser.write(encode_led(duty))
+        self._send(encode_led(duty))
 
     def emergency_stop(self):
-        self.ser.write(encode_stop())
+        self._send(encode_stop())
 
     def stop(self):
         self._run = False
@@ -138,5 +161,6 @@ class SerialSource:
             self.ser.close()
         except Exception:
             pass
+
 
 

@@ -16,6 +16,7 @@
 | `firmware/checks/check05_mpu6050` | MPU6050 六轴读数 |
 | `firmware/checks/check06_straight_line` | 航向闭环直行（PWM 微调） |
 | `firmware/checks/check07_ble_led_pwm` | 蓝牙控制板载 LED 亮度（PWM） |
+| `firmware/checks/check08_mpu_filter` | MPU6050 去噪（原始 vs 低通） |
 | `groundstation/` | 电脑地面站（tkinter）+ 手机网页遥控 |
 | `manue/` | 步骤文档与接线图（Word + PNG） |
 | `Step1/` | 车体组装与硬件确认 |
@@ -102,6 +103,7 @@ python phone_control.py
 
 本文档按实际调试过程记录：做了什么、测到什么、结论是什么。
 失败的尝试与原因一并保留，不做事后美化。
+
 
 
 
