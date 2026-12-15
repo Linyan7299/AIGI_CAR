@@ -1,4 +1,4 @@
-# AEAI 小车 · 地面站与底盘控制
+﻿# AEAI 小车 · 地面站与底盘控制
 
 无人机方向嵌入式软件组终轮考核项目。
 
@@ -9,16 +9,16 @@
 
 ```
 delivery/
-├─ step1_硬件与接线/       接线图（Word/PNG）、硬件与接线说明、车体组装
-├─ step2_点灯/             check01_LED（板载 LED 闪烁）
-├─ step3_电机/             check02_left_motor、check03_both_motors
-├─ step4_编码器/           check04_encoder
-├─ step5_姿态/             check05_mpu6050、check08_mpu_filter
-├─ step6_直线行驶/         check06_straight_line（航向闭环直行）
-├─ step7_蓝牙/             check07_ble_led_pwm（HC-05 调光测试）
-├─ step8_地面站与模拟/     groundstation/（桌面端+手机端）+ sim/（运动模型）
-├─ step9_整车固件/         car/（最终固件 Keil 工程）
-└─ step10_调试花絮/        两段调试视频
+├─ step1_硬件与接线/       [README](delivery/step1_硬件与接线/README.md) 接线图、硬件说明、车体组装
+├─ step2_点灯/             [README](delivery/step2_点灯/README.md) check01_LED
+├─ step3_电机/             [README](delivery/step3_电机/README.md) check02、check03
+├─ step4_编码器/           [README](delivery/step4_编码器/README.md) check04_encoder
+├─ step5_姿态/             [README](delivery/step5_姿态/README.md) check05、check08
+├─ step6_直线行驶/         [README](delivery/step6_直线行驶/README.md) check06_straight_line
+├─ step7_蓝牙/             [README](delivery/step7_蓝牙/README.md) check07_ble_led_pwm
+├─ step8_地面站与模拟/     [README](delivery/step8_地面站与模拟/README.md) groundstation + sim
+├─ step9_整车固件/         [README](delivery/step9_整车固件/README.md) car（最终固件）
+└─ step10_调试花絮/        [README](delivery/step10_调试花絮/README.md) 两段调试视频
 ```
 
 ## 完成情况
@@ -116,3 +116,4 @@ delivery\step8_地面站与模拟\groundstation\run_station.bat
 ## 说明
 
 按实际调试过程记录：做了什么、测到什么、结论是什么；失败尝试也保留。
+
