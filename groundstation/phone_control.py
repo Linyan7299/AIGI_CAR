@@ -92,6 +92,7 @@ PAGE = """<!doctype html>
 
 <div class="tiltbox">
   <button id="tilt">开启体感（倾角控制）</button>
+  <button id="calib" style="margin-top:8px;height:48px;font-size:15px;background:#fbbf24;box-shadow:0 4px 0 #b45309;">平放校准</button>
   <div id="tiltinfo">未开启</div>
 </div>
 
@@ -204,7 +205,7 @@ function onTilt(e) {
   const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   if (Math.abs(ang) === 90) { const t = fb; fb = lr; lr = t; }
 
-  const dz = 4;
+  const dz = 6;
   const v = Math.abs(fb) > dz ? clamp(fb / 45, -1, 1) * V : 0;
   const w = Math.abs(lr) > dz ? clamp(lr / 45, -1, 1) * V * 0.68 : 0;
   tiltLatest = {v, w};
@@ -214,6 +215,13 @@ function onTilt(e) {
 }
 
 document.getElementById('tilt').onclick = () => (tiltOn ? stopTilt() : startTilt());
+
+document.getElementById('calib').onclick = () => {
+  if (!tiltOn) { alert('先开启体感'); return; }
+  tiltBaseB = null;
+  send(0, 0);
+  document.getElementById('tiltinfo').textContent = '已清零：手机平放保持不动再松开';
+};
 
 window.addEventListener('keydown', e => {
   const m = {w:'up', s:'down', a:'left', d:'right'};
