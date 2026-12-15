@@ -224,7 +224,7 @@ function onTilt(e) {
 
   const isLand = document.getElementById('landscape').checked;
   fb = isLand ? fb : -fb;   // 横放不取反，竖放取反
-  lr = isLand ? -lr : -lr;
+  lr = -lr;
   const sFb = document.getElementById('invfb').checked ? -1 : 1;
   const sLr = document.getElementById('invlr').checked ? -1 : 1;
   fb *= sFb; lr *= sLr;

@@ -106,7 +106,7 @@ class SimSource:
                     self.pivot_remain = 0.0
                     self.vl = self.vr = 0.0
             elif abs(self.spin_remain) > 0.5:
-                u = max(-260.0, min(260.0, 4.0 * self.spin_remain))
+                u = max(-420.0, min(420.0, 6.0 * self.spin_remain))
                 w_dps = math.degrees(2.0 * u / 140.0)
                 self.yaw = (self.yaw + w_dps * dt + 180.0) % 360.0 - 180.0
                 self.v = 0.0
