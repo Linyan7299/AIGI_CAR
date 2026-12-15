@@ -9,15 +9,15 @@
 
 ```
 delivery/
-├─ step1_硬件与接线/       [README](delivery/step1_硬件与接线/README.md) 接线图、硬件说明、车体组装
-├─ step2_点灯/             [README](delivery/step2_点灯/README.md) check01_LED
-├─ step3_电机/             [README](delivery/step3_电机/README.md) check02、check03
-├─ step4_编码器/           [README](delivery/step4_编码器/README.md) check04_encoder
-├─ step5_姿态/             [README](delivery/step5_姿态/README.md) check05、check08
-├─ step6_直线行驶/         [README](delivery/step6_直线行驶/README.md) check06_straight_line
-├─ step7_蓝牙/             [README](delivery/step7_蓝牙/README.md) check07_ble_led_pwm
-├─ step8_地面站与模拟/     [README](delivery/step8_地面站与模拟/README.md) groundstation + sim
-├─ step9_整车固件/         [README](delivery/step9_整车固件/README.md) car（最终固件）
+├─ step01_硬件与接线/       [README](delivery/step01_硬件与接线/README.md) 接线图、硬件说明、车体组装
+├─ step02_点灯/             [README](delivery/step02_点灯/README.md) check01_LED
+├─ step03_电机/             [README](delivery/step03_电机/README.md) check02、check03
+├─ step04_编码器/           [README](delivery/step04_编码器/README.md) check04_encoder
+├─ step05_姿态/             [README](delivery/step05_姿态/README.md) check05、check08
+├─ step06_直线行驶/         [README](delivery/step06_直线行驶/README.md) check06_straight_line
+├─ step07_蓝牙/             [README](delivery/step07_蓝牙/README.md) check07_ble_led_pwm
+├─ step08_地面站与模拟/     [README](delivery/step08_地面站与模拟/README.md) groundstation + sim
+├─ step09_整车固件/         [README](delivery/step09_整车固件/README.md) car（最终固件）
 └─ step10_调试花絮/        [README](delivery/step10_调试花絮/README.md) 两段调试视频
 ```
 
@@ -68,7 +68,7 @@ delivery/
 ## 地面站（桌面）
 
 ```
-delivery\step8_地面站与模拟\groundstation\run_station.bat
+delivery\step08_地面站与模拟\groundstation\run_station.bat
 ```
 
 - 串口：COM7 + 9600
@@ -116,4 +116,5 @@ delivery\step8_地面站与模拟\groundstation\run_station.bat
 ## 说明
 
 按实际调试过程记录：做了什么、测到什么、结论是什么；失败尝试也保留。
+
 

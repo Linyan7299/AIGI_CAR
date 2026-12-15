@@ -1,4 +1,4 @@
-# step8 地面站与模拟
+﻿# step8 地面站与模拟
 
 ## 目录
 
@@ -69,3 +69,4 @@ AA 55 | LEN | TYPE | payload | CRC8(poly=0x07, init=0)
 - 电脑连手机热点时 IP 为 `172.20.10.x`，换网络后要重启手机服务并看新 IP
 - 蓝牙串口被占用时换 `port.txt`
 - 证书在每次启动时重新生成（`cert.pem` / `key.pem`，已在 .gitignore）
+
