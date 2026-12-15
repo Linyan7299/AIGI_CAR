@@ -1,10 +1,10 @@
-#include "stm32f10x.h"
+﻿#include "stm32f10x.h"
 #include "Delay.h"
 #include "OLED.h"
 #include "MPU6050.h"
 
 /**
- * Check6 —— MPU6050 六轴读数（无串口版）
+ * check05_mpu6050 —— MPU6050 六轴读数（无串口版）
  * 屏幕每 400ms 轮换显示：
  *   AX/AY → AZ/GX → GY/GZ
  */
@@ -50,3 +50,4 @@ int main(void)
         Delay_ms(400);
     }
 }
+

@@ -48,8 +48,9 @@ class GroundStation(tk.Tk):
         self._build_ui()
         self._start_sim()
         for k, name in (("Up", "up"), ("Down", "down"),
-                        ("w", "up"), ("s", "down"),
-                        ("W", "up"), ("S", "down")):
+                        ("Left", "left"), ("Right", "right"),
+                        ("w", "up"), ("s", "down"), ("a", "left"), ("d", "right"),
+                        ("W", "up"), ("S", "down"), ("A", "left"), ("D", "right")):
             self.bind_all("<KeyPress-%s>" % k, lambda e, n=name: self._key(n, True))
             self.bind_all("<KeyRelease-%s>" % k, lambda e, n=name: self._key(n, False))
         self.bind_all("<KeyPress-j>", lambda e: self._spin(360))
@@ -154,7 +155,7 @@ class GroundStation(tk.Tk):
         tip.pack(fill="x", pady=(12, 0))
         tk.Label(tip, text="键盘遥控", bg=PANEL, fg=ACCENT,
                  font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
-        tk.Label(tip, text="W / ↑ 前进     S / ↓ 后退", bg=PANEL, fg=INK,
+        tk.Label(tip, text="W/↑ 前进   S/↓ 后退   A/← 左转   D/→ 右转", bg=PANEL, fg=INK,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
         tk.Label(tip, text="（方向键同样可用）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
@@ -295,11 +296,16 @@ class GroundStation(tk.Tk):
 
     def _drive_tick(self):
         v = 0.0
+        w = 0.0
         if "up" in self.keys:
             v += 220.0
         if "down" in self.keys:
             v -= 220.0
-        self._send_drive(int(v), int(v))
+        if "left" in self.keys:
+            w -= 150.0
+        if "right" in self.keys:
+            w += 150.0
+        self._send_drive(int(v - w), int(v + w))
         self._drive_job = self.after(50, self._drive_tick)
 
     def _on_led(self, val):

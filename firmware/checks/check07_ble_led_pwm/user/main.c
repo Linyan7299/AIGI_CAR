@@ -4,7 +4,7 @@
 #include "Protocol.h"
 
 /**
- * Check10 —— 蓝牙控制板载 LED 亮度（PA8 / TIM1_CH1）
+ * check07_ble_led_pwm —— 蓝牙控制板载 LED 亮度（PA8 / TIM1_CH1）
  *
  * 协议：AA 55 01 06 <duty> CRC8      duty = 0~100
  * 收到后设置亮度，并原样回一帧 06 供电脑确认。
@@ -71,4 +71,5 @@ int main(void)
         OLED_ShowNum(2, 6, duty, 3);
     }
 }
+
 

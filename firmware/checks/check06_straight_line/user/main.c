@@ -1,4 +1,4 @@
-#include "stm32f10x.h"
+﻿#include "stm32f10x.h"
 #include <math.h>
 #include "Delay.h"
 #include "OLED.h"
@@ -8,7 +8,7 @@
 #include "Common.h"
 
 /* =====================================================================
- * Check8 修改记录
+ * check06_straight_line 修改记录
  * ---------------------------------------------------------------------
  * V1-V12  ……（见历史）
  * V13 改用 STM Mission4 的 I2C/MPU/Attitude 驱动（已验证可读数）
@@ -154,3 +154,4 @@ int main(void)
         Delay_ms(20);
     }
 }
+
