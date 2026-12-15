@@ -51,11 +51,10 @@ class GroundStation(tk.Tk):
         self._start_sim()
         self._start_remote()
         self.focus_set()
-        for k, name in (("W", "up"), ("S", "down"), ("A", "left"), ("D", "right"),
-                        ("Up", "up"), ("Down", "down"),
+        for k, name in (("W", "up"), ("A", "left"), ("D", "right"),
+                        ("Up", "up"),
                         ("Left", "left"), ("Right", "right"),
-                        ("w", "up"), ("s", "down"), ("a", "left"), ("d", "right"),
-                        ("W", "up"), ("S", "down"), ("A", "left"), ("D", "right")):
+                        ("w", "up"), ("a", "left"), ("d", "right")):
             self.bind_all("<KeyPress-%s>" % k, lambda e, n=name: self._key(n, True))
             self.bind_all("<KeyRelease-%s>" % k, lambda e, n=name: self._key(n, False))
         self.bind_all("<KeyPress-j>", lambda e: self._spin(360))
@@ -160,7 +159,7 @@ class GroundStation(tk.Tk):
         tip.pack(fill="x", pady=(12, 0))
         tk.Label(tip, text="键盘遥控", bg=PANEL, fg=ACCENT,
                  font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
-        tk.Label(tip, text="W/↑ 前进   S/↓ 后退   A/← 左转   D/→ 右转", bg=PANEL, fg=INK,
+        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转", bg=PANEL, fg=INK,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
         tk.Label(tip, text="（方向键同样可用）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
@@ -185,7 +184,7 @@ class GroundStation(tk.Tk):
         tk.Label(dp, text="屏幕按钮（鼠标按住）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).grid(row=0, column=0, columnspan=3, sticky="w")
         for r, c, text, name in ((1, 1, "W", "up"), (2, 0, "A", "left"),
-                                 (2, 1, "S", "down"), (2, 2, "D", "right")):
+                                 (2, 2, "D", "right")):
             b = tk.Button(dp, text=text, width=6, bg="#e7ecf5", relief="flat",
                           font=("Microsoft YaHei", 11, "bold"))
             b.grid(row=r, column=c, padx=2, pady=2)
@@ -387,8 +386,6 @@ class GroundStation(tk.Tk):
         w = 0.0
         if "up" in self.keys:
             v += self.speed.get()
-        if "down" in self.keys:
-            v -= self.speed.get()
         if "left" in self.keys:
             w += self.speed.get() * 0.68
         if "right" in self.keys:

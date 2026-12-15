@@ -81,7 +81,7 @@ PAGE = """<!doctype html>
                  box-shadow:0 4px 0 #991b1b; font-size:20px; }
 </style></head>
 <body>
-<header>AEAI 小车遥控</header>
+<header>AEAI 小车遥控 <span style="font-size:12px;color:#c7d2e8">v2</span></header>
 <div id="stat">连接中…</div>
 
 <div class="pad">
@@ -89,7 +89,7 @@ PAGE = """<!doctype html>
   <button id="up">W 前进</button>
   <button class="empty"></button>
   <button id="left">A 左转</button>
-  <button id="down">S 后退</button>
+  <button class="empty"></button>
   <button id="right">D 右转</button>
 </div>
 
@@ -125,7 +125,6 @@ function send(vl, vr) {
 function tick() {
   let v = 0, w = 0;
   if (keys.has('up')) v += V;
-  if (keys.has('down')) v -= V;
   if (keys.has('left')) w += V * 0.68;
   if (keys.has('right')) w -= V * 0.68;
   send(Math.round(v - w), Math.round(v + w));
@@ -150,7 +149,7 @@ function bind(id, name) {
   el.addEventListener('mouseleave', () => { keys.delete(name); if (!keys.size) stop(); });
 }
 
-bind('up', 'up'); bind('down', 'down'); bind('left', 'left'); bind('right', 'right');
+bind('up', 'up'); bind('left', 'left'); bind('right', 'right');
 
 document.getElementById('spinL').onclick = () => fetch('/spin?deg=360');
 document.getElementById('spinR').onclick = () => fetch('/spin?deg=-360');
@@ -223,14 +222,14 @@ function onTilt(e) {
   }
 
   const isLand = document.getElementById('landscape').checked;
-  fb = isLand ? fb : -fb;   // 横放不取反，竖放取反
+  fb = -fb;                 // 实测方向统一取反（横/竖都是）
   lr = -lr;
   const sFb = document.getElementById('invfb').checked ? -1 : 1;
   const sLr = document.getElementById('invlr').checked ? -1 : 1;
   fb *= sFb; lr *= sLr;
   const dz = 6;
   // 前后倾 -> 速度；左右倾 -> 转向角（不是原地转速）
-  const v = Math.abs(fb) > dz ? clamp(fb / 60, -1, 1) * V : 0;
+  const v = Math.abs(fb) > dz ? clamp(fb / 60, 0, 1) * V : 0;
   const steer = Math.abs(lr) > dz ? clamp(lr / 60, -1, 1) : 0;
   const w = v * steer;          // 车不动时不给转角，避免原地打转
   tiltLatest = {v, w};
@@ -250,7 +249,7 @@ document.getElementById('calib').onclick = () => {
 };
 
 window.addEventListener('keydown', e => {
-  const m = {w:'up', s:'down', a:'left', d:'right'};
+  const m = {w:'up', a:'left', d:'right'};
   const k = m[e.key.toLowerCase()];
   if (k) { keys.add(k); start(); }
   if (e.key === 'j') fetch('/spin?deg=360');
@@ -258,7 +257,7 @@ window.addEventListener('keydown', e => {
   if (e.key === ' ') fetch('/stop');
 });
 window.addEventListener('keyup', e => {
-  const m = {w:'up', s:'down', a:'left', d:'right'};
+  const m = {w:'up', a:'left', d:'right'};
   const k = m[e.key.toLowerCase()];
   if (k) { keys.delete(k); if (!keys.size) stop(); }
 });
@@ -276,6 +275,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("Pragma", "no-cache")
         self.end_headers()
         self.wfile.write(data)
 
