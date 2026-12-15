@@ -1,0 +1,281 @@
+﻿# -*- coding: utf-8 -*-
+"""AEAI 手机遥控：电脑开一个网页服务，手机连同一 Wi-Fi 打开就能控制小车。
+
+电脑通过串口（HC-05 蓝牙虚拟串口）连小车，手机只负责发指令。
+
+用法：
+    python phone_control.py [COM口] [端口]
+    不写 COM 口就自动找第一个可用串口（通常就是 HC-05 的）。
+"""
+import json
+import os
+import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+import serial
+from serial.tools import list_ports
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from protocol import encode_drive, encode_spin, encode_stop   # noqa: E402
+
+PORT = 8000
+SER = None
+LOCK = threading.Lock()
+LAST = {"vl": 0, "vr": 0, "t": 0.0}
+
+PAGE = """<!doctype html>
+<html lang="zh"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>AEAI 小车遥控</title>
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family:-apple-system,"Microsoft YaHei",sans-serif;
+         background:#0f172a; color:#e2e8f0; user-select:none; }
+  header { background:#1f3864; padding:14px; text-align:center;
+           font-size:18px; font-weight:700; letter-spacing:1px; }
+  #stat { text-align:center; font-size:13px; color:#94a3b8; padding:8px; }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px;
+         padding:16px; max-width:420px; margin:0 auto; }
+  button { border:0; border-radius:14px; height:86px; font-size:20px;
+           font-weight:700; color:#0f172a; background:#7dd3fc;
+           box-shadow:0 4px 0 #0284c7; }
+  button:active { transform:translateY(2px); box-shadow:0 2px 0 #0284c7; }
+  .empty { visibility:hidden; }
+  .trick { max-width:420px; margin:0 auto; display:grid;
+           grid-template-columns:1fr 1fr; gap:10px; padding:0 16px; }
+  .trick button { height:64px; font-size:16px; background:#fbbf24;
+                  box-shadow:0 4px 0 #b45309; }
+  #stop { max-width:420px; margin:16px auto; padding:0 16px; }
+  #stop button { width:100%; height:70px; background:#ef4444; color:#fff;
+                 box-shadow:0 4px 0 #991b1b; font-size:20px; }
+</style></head>
+<body>
+<header>AEAI 小车遥控</header>
+<div id="stat">连接中…</div>
+
+<div class="pad">
+  <button class="empty"></button>
+  <button id="up">W 前进</button>
+  <button class="empty"></button>
+  <button id="left">A 左转</button>
+  <button id="down">S 后退</button>
+  <button id="right">D 右转</button>
+</div>
+
+<div class="trick">
+  <button id="spinL">J 左转 360°</button>
+  <button id="spinR">K 右转 360°</button>
+</div>
+
+<div id="stop"><button id="estop">急停</button></div>
+
+<script>
+const V = 220, W = 150;
+let keys = new Set(), timer = null;
+
+function send(vl, vr) {
+  fetch('/drive?vl=' + vl + '&vr=' + vr).catch(() => {});
+}
+
+function tick() {
+  let v = 0, w = 0;
+  if (keys.has('up')) v += V;
+  if (keys.has('down')) v -= V;
+  if (keys.has('left')) w -= W;
+  if (keys.has('right')) w += W;
+  send(Math.round(v - w), Math.round(v + w));
+}
+
+function start() {
+  if (!timer) { tick(); timer = setInterval(tick, 120); }
+}
+
+function stop() {
+  keys.clear();
+  if (timer) { clearInterval(timer); timer = null; }
+  send(0, 0);
+}
+
+function bind(id, name) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e => { e.preventDefault(); keys.add(name); start(); });
+  el.addEventListener('touchend', e => { e.preventDefault(); keys.delete(name); if (!keys.size) stop(); });
+  el.addEventListener('mousedown', () => { keys.add(name); start(); });
+  el.addEventListener('mouseup', () => { keys.delete(name); if (!keys.size) stop(); });
+  el.addEventListener('mouseleave', () => { keys.delete(name); if (!keys.size) stop(); });
+}
+
+bind('up', 'up'); bind('down', 'down'); bind('left', 'left'); bind('right', 'right');
+
+document.getElementById('spinL').onclick = () => fetch('/spin?deg=360');
+document.getElementById('spinR').onclick = () => fetch('/spin?deg=-360');
+document.getElementById('estop').onclick = () => { stop(); fetch('/stop'); };
+
+setInterval(() => {
+  fetch('/status').then(r => r.json()).then(st => {
+    document.getElementById('stat').textContent =
+      (st.serial ? '串口 ' + st.port : '串口未打开') +
+      ' ｜ 最近指令 ' + st.vl + ',' + st.vr +
+      (st.age >= 0 ? '（' + st.age + 's 前）' : '');
+  }).catch(() => {});
+}, 1000);
+
+window.addEventListener('keydown', e => {
+  const m = {w:'up', s:'down', a:'left', d:'right'};
+  const k = m[e.key.toLowerCase()];
+  if (k) { keys.add(k); start(); }
+  if (e.key === 'j') fetch('/spin?deg=360');
+  if (e.key === 'k') fetch('/spin?deg=-360');
+  if (e.key === ' ') fetch('/stop');
+});
+window.addEventListener('keyup', e => {
+  const m = {w:'up', s:'down', a:'left', d:'right'};
+  const k = m[e.key.toLowerCase()];
+  if (k) { keys.delete(k); if (!keys.size) stop(); }
+});
+</script>
+</body></html>
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json"):
+        data = body.encode() if isinstance(body, str) else body
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+
+        if u.path == "/":
+            return self._send(200, PAGE, "text/html; charset=utf-8")
+
+        if u.path == "/status":
+            return self._send(200, json.dumps({
+                "serial": SER is not None,
+                "port": getattr(SER, "port", ""),
+                "vl": LAST["vl"], "vr": LAST["vr"],
+                "age": round(time.time() - LAST["t"], 1) if LAST["t"] else -1,
+            }))
+
+        if u.path == "/drive":
+            vl = int(float(q.get("vl", ["0"])[0]))
+            vr = int(float(q.get("vr", ["0"])[0]))
+            with LOCK:
+                if SER:
+                    SER.write(encode_drive(vl, vr))
+                    LAST.update(vl=vl, vr=vr, t=time.time())
+            print("DRIVE vl=%4d vr=%4d" % (vl, vr))
+            return self._send(200, json.dumps({"ok": True, "vl": vl, "vr": vr}))
+
+        if u.path == "/spin":
+            deg = int(float(q.get("deg", ["360"])[0]))
+            with LOCK:
+                if SER:
+                    SER.write(encode_spin(deg))
+            print("SPIN %d" % deg)
+            return self._send(200, json.dumps({"ok": True, "deg": deg}))
+
+        if u.path == "/stop":
+            with LOCK:
+                if SER:
+                    SER.write(encode_stop())
+            return self._send(200, json.dumps({"ok": True}))
+
+        return self._send(404, json.dumps({"ok": False}))
+
+
+def local_ips():
+    """列出本机所有可用的 IPv4 地址（热点、Wi-Fi、有线都会列出来）。"""
+    ips = []
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127.") and ip not in ips:
+                ips.append(ip)
+    except Exception:
+        pass
+    if not ips:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("8.8.8.8", 80))
+            ips.append(s.getsockname()[0])
+            s.close()
+        except Exception:
+            ips = ["127.0.0.1"]
+    return ips
+def pick_ports():
+    """候选串口，按可信度排序。
+
+    Windows 蓝牙会同时出现两个口：
+      - 硬件 ID 里全是 0 的“占位口”，打不开（PermissionError）
+      - 带真实设备 MAC 的口，才是 HC-05
+    """
+    ports = list(list_ports.comports())
+
+    def score(p):
+        hwid = (p.hwid or "").upper()
+        desc = (p.description or "").upper()
+        bt = "BTHENUM" in hwid or "BLUETOOTH" in desc
+        fake = "000000000000" in hwid
+        if bt and not fake:
+            return 0
+        if "CH340" in desc or "USB-SERIAL" in desc or "USB 串行" in desc:
+            return 1
+        if bt:
+            return 3
+        return 2
+
+    return [p.device for p in sorted(ports, key=score)]
+
+
+def main():
+    global SER, PORT
+    if len(sys.argv) > 2:
+        PORT = int(sys.argv[2])
+
+    cands = [sys.argv[1]] if len(sys.argv) > 1 else pick_ports()
+    if not cands:
+        print("没找到串口，请先配对 HC-05，或手动指定：python phone_control.py COM4")
+        return
+
+    port_name = None
+    for name in cands:
+        try:
+            SER = serial.Serial(name, 9600, timeout=0.05)
+            port_name = name
+            break
+        except Exception as exc:
+            print("尝试 %s 失败：%s" % (name, exc))
+
+    if SER is None:
+        print("所有串口都打不开。先把占用串口的程序关掉（地面站 / 串口助手 / Keil 的串口窗口），再运行。")
+        return
+
+    print("串口：%s @9600" % port_name)
+    print("手机和电脑连同一个网络（同一 Wi-Fi，或电脑连手机热点）")
+    print("手机浏览器打开下面任意一个地址：")
+    for ip in local_ips():
+        print("    http://%s:%d" % (ip, PORT))
+    print("按 Ctrl+C 退出")
+
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
+
+
+

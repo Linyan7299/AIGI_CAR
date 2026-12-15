@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """通信协议：帧头 AA 55 + 长度 + 类型 + 载荷 + CRC8。
 
 与 STM32 端约定：
@@ -13,8 +13,11 @@ HEAD = b"\xAA\x55"
 TYPE_POSE = 0x01
 TYPE_TARGET = 0x02
 TYPE_STOP = 0x03
+TYPE_DRIVE = 0x04
+TYPE_SPIN = 0x05
+TYPE_LED = 0x06
 
-TYPE_NAMES = {TYPE_POSE: "POSE", TYPE_TARGET: "TARGET", TYPE_STOP: "STOP"}
+TYPE_NAMES = {TYPE_POSE: "POSE", TYPE_TARGET: "TARGET", TYPE_STOP: "STOP", TYPE_DRIVE: "DRIVE", TYPE_SPIN: "SPIN", TYPE_LED: "LED"}
 
 
 def crc8(data: bytes, poly: int = 0x07, init: int = 0x00) -> int:
@@ -48,6 +51,22 @@ def encode_target(x_mm: int, y_mm: int) -> bytes:
 
 def encode_stop() -> bytes:
     return build_frame(TYPE_STOP, b"")
+
+
+def encode_led(duty: int) -> bytes:
+    """设置板载 LED 亮度：0~100。"""
+    duty = max(0, min(100, int(duty)))
+    return build_frame(TYPE_LED, bytes([duty]))
+
+
+def encode_spin(angle_deg: int) -> bytes:
+    """原地旋转：正=逆时针，负=顺时针，单位度。"""
+    return build_frame(TYPE_SPIN, struct.pack("<h", int(angle_deg)))
+
+
+def encode_drive(vl_mms: int, vr_mms: int) -> bytes:
+    """手动遥控：左右轮目标线速度（mm/s），带符号。"""
+    return build_frame(TYPE_DRIVE, struct.pack("<hh", int(vl_mms), int(vr_mms)))
 
 
 def decode_pose(payload: bytes) -> dict:
@@ -88,3 +107,4 @@ class FrameParser:
             frames.append((ftype, bytes(self.buf[4:4 + length])))
             del self.buf[:need]
         return frames
+

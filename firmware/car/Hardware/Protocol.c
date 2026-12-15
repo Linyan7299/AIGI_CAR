@@ -6,6 +6,11 @@ volatile uint8_t g_target_ready = 0;
 volatile uint8_t g_stop_flag    = 0;
 int16_t          g_target_x = 0;
 int16_t          g_target_y = 0;
+volatile uint16_t g_manual_beat = 0;
+int16_t          g_manual_vl = 0;
+int16_t          g_manual_vr = 0;
+volatile uint8_t g_spin_flag = 0;
+int16_t          g_spin_deg = 0;
 
 static uint8_t  s_buf[32];
 static uint8_t  s_len = 0;
@@ -97,6 +102,17 @@ void Protocol_Feed(void)
                     else if (type == TYPE_STOP)
                     {
                         g_stop_flag = 1;
+                    }
+                    else if (type == TYPE_SPIN && s_buf[2] == 2)
+                    {
+                        g_spin_deg = (int16_t)(p[0] | (p[1] << 8));
+                        g_spin_flag = 1;
+                    }
+                    else if (type == TYPE_DRIVE && s_buf[2] == 4)
+                    {
+                        g_manual_vl = (int16_t)(p[0] | (p[1] << 8));
+                        g_manual_vr = (int16_t)(p[2] | (p[3] << 8));
+                        g_manual_beat++;
                     }
                 }
                 s_len = 0;

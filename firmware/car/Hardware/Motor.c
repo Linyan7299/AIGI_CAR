@@ -8,6 +8,14 @@
  *   右：PA1 调速，PB0/PB1 方向
  *   STBY 由硬件接 3.3V
  */
+static int8_t sgnL = 1, sgnR = 1;
+
+void Motor_SetSign(int8_t left, int8_t right)
+{
+	sgnL = (left  < 0) ? -1 : 1;
+	sgnR = (right < 0) ? -1 : 1;
+}
+
 void Motor_Init(void)
 {
 	GPIO_InitTypeDef gpio;
@@ -31,6 +39,7 @@ void Motor_SetLeft(int16_t Speed)
 {
 	if (Speed > 100)  Speed = 100;
 	if (Speed < -100) Speed = -100;
+	Speed = (int16_t)(Speed * sgnL);
 
 	if (Speed > 0)
 	{
@@ -55,6 +64,7 @@ void Motor_SetRight(int16_t Speed)
 {
 	if (Speed > 100)  Speed = 100;
 	if (Speed < -100) Speed = -100;
+	Speed = (int16_t)(Speed * sgnR);
 
 	if (Speed > 0)
 	{

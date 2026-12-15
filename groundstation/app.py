@@ -43,8 +43,20 @@ class GroundStation(tk.Tk):
         self._fps = 0.0
         self._fps_t0 = time.time()
 
+        self.keys = set()
+        self._drive_job = None
         self._build_ui()
         self._start_sim()
+        for k, name in (("Up", "up"), ("Down", "down"),
+                        ("w", "up"), ("s", "down"),
+                        ("W", "up"), ("S", "down")):
+            self.bind_all("<KeyPress-%s>" % k, lambda e, n=name: self._key(n, True))
+            self.bind_all("<KeyRelease-%s>" % k, lambda e, n=name: self._key(n, False))
+        self.bind_all("<KeyPress-j>", lambda e: self._spin(360))
+        self.bind_all("<KeyPress-J>", lambda e: self._spin(360))
+        self.bind_all("<KeyPress-k>", lambda e: self._spin(-360))
+        self.bind_all("<KeyPress-K>", lambda e: self._spin(-360))
+        self.bind_all("<KeyPress-space>", lambda e: self._estop())
         self.after(40, self._tick)
 
     # ---------------- UI ----------------
@@ -96,6 +108,10 @@ class GroundStation(tk.Tk):
         row2.pack(fill="x", padx=12, pady=6)
         self.port = ttk.Combobox(row2, width=12, state="readonly", values=self._ports())
         self.port.pack(side="left")
+        self.baud = ttk.Combobox(row2, width=7, state="readonly",
+                                 values=["9600", "115200"])
+        self.baud.set("9600")
+        self.baud.pack(side="left", padx=(4, 0))
         tk.Button(row2, text="刷新", command=self._refresh_ports, relief="flat",
                   bg="#e7ecf5", font=("Microsoft YaHei", 9)).pack(side="left", padx=4)
         self.btn_conn = tk.Button(row2, text="连接", command=self._toggle_conn,
@@ -134,6 +150,31 @@ class GroundStation(tk.Tk):
         tk.Button(ops, text="导出", command=self._export, relief="flat", bg="#e7ecf5",
                   font=("Microsoft YaHei", 9)).pack(side="left")
 
+        tip = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
+        tip.pack(fill="x", pady=(12, 0))
+        tk.Label(tip, text="键盘遥控", bg=PANEL, fg=ACCENT,
+                 font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
+        tk.Label(tip, text="W / ↑ 前进     S / ↓ 后退", bg=PANEL, fg=INK,
+                 font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
+        tk.Label(tip, text="（方向键同样可用）", bg=PANEL, fg=MUTED,
+                 font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
+        tk.Label(tip, text="J 原地左转 360°   K 原地右转 360°（先测前后）", bg=PANEL, fg=GREEN,
+                 font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12, pady=(4, 0))
+        tk.Label(tip, text="空格 = 急停   松开方向键自动刹车", bg=PANEL, fg=MUTED,
+                 font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12, pady=(0, 8))
+
+        ledf = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
+        ledf.pack(fill="x", pady=(12, 0))
+        tk.Label(ledf, text="板载 LED 亮度", bg=PANEL, fg=ACCENT,
+                 font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 0))
+        self.led_val = tk.IntVar(value=0)
+        self.led_label = tk.Label(ledf, text="0 %", bg=PANEL, fg=INK,
+                                  font=("Consolas", 11, "bold"))
+        self.led_label.pack(anchor="e", padx=12)
+        tk.Scale(ledf, from_=0, to=100, orient="horizontal", variable=self.led_val,
+                 showvalue=False, command=self._on_led, bg=PANEL,
+                 highlightthickness=0, length=260).pack(fill="x", padx=8, pady=(0, 6))
+
         logf = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
         logf.pack(fill="both", expand=True, pady=(12, 0))
         tk.Label(logf, text="日志", bg=PANEL, fg=ACCENT,
@@ -144,9 +185,26 @@ class GroundStation(tk.Tk):
 
     # ---------------- 数据源 ----------------
     def _ports(self):
+        """蓝牙会有两个口，硬件 ID 全 0 的占位口打不开，排到最后。"""
         try:
             from serial.tools import list_ports
-            return [p.device for p in list_ports.comports()] or ["（无）"]
+            ports = list(list_ports.comports())
+
+            def score(p):
+                hwid = (p.hwid or "").upper()
+                desc = (p.description or "").upper()
+                bt = "BTHENUM" in hwid or "BLUETOOTH" in desc
+                fake = "000000000000" in hwid
+                if bt and not fake:
+                    return 0
+                if "CH340" in desc or "USB-SERIAL" in desc:
+                    return 1
+                if bt:
+                    return 3
+                return 2
+
+            items = [p.device for p in sorted(ports, key=score)]
+            return items or ["（无）"]
         except Exception:
             return ["（无）"]
 
@@ -184,17 +242,91 @@ class GroundStation(tk.Tk):
             self._start_sim()
             self.btn_conn.configure(text="断开", bg=RED)
             return
-        port = self.port.get()
-        if not port or port.startswith("（"):
+        if getattr(self, "_connecting", False):
+            return
+
+        cands = [self.port.get()] + [p for p in self._ports() if p != self.port.get()]
+        cands = [p for p in cands if p and not p.startswith("（")]
+        if not cands:
             messagebox.showwarning("串口", "没有可用串口")
             return
-        try:
-            self.source = sources.SerialSource(port)
-        except Exception as exc:
-            messagebox.showerror("串口", str(exc))
-            return
+
+        baud = int(self.baud.get())
+        self._connecting = True
+        self.btn_conn.configure(text="连接中…", bg="#9ca3af")
+        self._log("正在连接 %s @%d ...（蓝牙可能要几秒）" % (cands[0], baud))
+        import threading
+        threading.Thread(target=self._open_serial, args=(cands, baud), daemon=True).start()
+
+    def _open_serial(self, cands, baud):
+        errs = []
+        for port in cands:
+            try:
+                src = sources.SerialSource(port, baud)
+                self.after(0, self._conn_ok, port, baud, src)
+                return
+            except Exception as exc:
+                errs.append("%s: %s" % (port, exc))
+        self.after(0, self._conn_fail, errs)
+
+    def _conn_ok(self, port, baud, src):
+        self._connecting = False
+        self.source = src
         self.btn_conn.configure(text="断开", bg=RED)
-        self._log(f"已连接 {port} @115200")
+        self._log("已连接 %s @%d" % (port, baud))
+
+    def _conn_fail(self, errs):
+        self._connecting = False
+        self.btn_conn.configure(text="连接", bg=ACCENT)
+        messagebox.showerror("串口打不开", "\n".join(errs))
+
+    # ---------------- 键盘遥控 ----------------
+    def _key(self, name, down):
+        if down:
+            self.keys.add(name)
+        else:
+            self.keys.discard(name)
+        if self.keys and self._drive_job is None:
+            self._drive_tick()
+        elif not self.keys and self._drive_job is not None:
+            self.after_cancel(self._drive_job)
+            self._drive_job = None
+            self._send_drive(0, 0)
+
+    def _drive_tick(self):
+        v = 0.0
+        if "up" in self.keys:
+            v += 220.0
+        if "down" in self.keys:
+            v -= 220.0
+        self._send_drive(int(v), int(v))
+        self._drive_job = self.after(50, self._drive_tick)
+
+    def _on_led(self, val):
+        duty = int(float(val))
+        self.led_label.configure(text=f"{duty} %")
+        if self.source is not None:
+            try:
+                self.source.send_led(duty)
+            except Exception:
+                pass
+
+    def _spin(self, deg):
+        if not self.source:
+            return
+        try:
+            self.source.send_spin(deg)
+            self._log("特技：原地转 %+d°" % deg)
+        except Exception as exc:
+            self._log("特技发送失败：%s" % exc)
+
+    def _send_drive(self, vl, vr):
+        if not self.source:
+            return
+        try:
+            self.source.send_drive(vl, vr)
+        except Exception:
+            pass
 
     # ---------------- 交互 ----------------
     def _on_click(self, event):
@@ -303,6 +435,9 @@ class GroundStation(tk.Tk):
                     p = self.source.q.get_nowait()
                 except queue.Empty:
                     break
+                if "led" in p:
+                    self._log("LED 确认 %d%%" % p["led"])
+                    continue
                 self.pose = p
                 self.trail.append((time.time(), p["x"], p["y"], p["yaw"]))
                 if len(self.trail) > 6000:

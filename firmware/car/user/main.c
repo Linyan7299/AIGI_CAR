@@ -1,4 +1,4 @@
-#include "stm32f10x.h"
+﻿#include "stm32f10x.h"
 #include <math.h>
 #include "Delay.h"
 #include "Millis.h"
@@ -28,6 +28,16 @@ static float pos_x = 0.0f, pos_y = 0.0f;
 static float vL = 0.0f, vR = 0.0f;
 static uint32_t last_ms = 0;
 static uint16_t tele_tick = 0, oled_tick = 0;
+static uint8_t  manual_active = 0;
+static uint16_t last_beat = 0;
+static uint32_t last_manual_ms = 0;
+static uint8_t  spin_active = 0;
+static float    spin_remain = 0.0f;
+static float    spin_last_yaw = 0.0f;
+static uint32_t spin_ms = 0;
+static uint8_t  imu_ok = 0;
+
+#define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
 
 int main(void)
 {
@@ -38,18 +48,40 @@ int main(void)
     OLED_Init();
     OLED_ShowString(1, 1, "AEAI CAR");
 
-    if (MPU6050_Init() != 0)
-    {
-        OLED_ShowString(2, 1, "MPU FAIL");
-        while (1) { }
-    }
+    imu_ok = (MPU6050_Init() == 0) ? 1 : 0;
 
-    OLED_ShowString(2, 1, "Calibrating");
-    Attitude_Init();
+    if (imu_ok)
+    {
+        OLED_ShowString(2, 1, "Calibrating");
+        Attitude_Init();
+    }
+    else
+    {
+        /* MPU 坏了也要能手动开车，只是没有航向 */
+        OLED_ShowString(2, 1, "MPU FAIL");
+        Delay_ms(800);
+    }
 
     Motor_Init();
     Encoder_Init();
-    Serial2_Init(115200);
+
+#if MOTOR_AUTO_CAL
+    /* 短转 350ms，看编码器计数方向，反了就取反电机方向。
+       这一步车会轻动一下，属正常。 */
+    OLED_ShowString(2, 1, "MOTOR CAL");
+    Delay_ms(300);
+    (void)Encoder_GetLeft();
+    (void)Encoder_GetRight();
+    Motor_SetLeft(35);
+    Motor_SetRight(35);
+    Delay_ms(350);
+    cntL = Encoder_GetLeft();
+    cntR = Encoder_GetRight();
+    Motor_Stop();
+    Motor_SetSign((cntL < 0) ? -1 : 1, (cntR < 0) ? -1 : 1);
+    Delay_ms(250);
+#endif
+    Serial2_Init(9600);   /* HC-05 出厂默认 9600 */
     Protocol_Init();
     Nav_Init();
     Millis_Init();
@@ -79,27 +111,95 @@ int main(void)
         vR = (float)cntR * MM_PER_COUNT / dt;
 
         /* 2. 姿态 */
-        Attitude_Update(dt);
-        yaw = Attitude_GetYaw();
+        if (imu_ok)
+        {
+            Attitude_Update(dt);
+            yaw = Attitude_GetYaw();
+        }
+        else
+        {
+            yaw = 0.0f;
+        }
 
         /* 3. 指令 */
         Protocol_Feed();
         if (g_stop_flag)
         {
             g_stop_flag = 0;
+            manual_active = 0;
+            spin_active = 0;
             Nav_Stop();
             Motor_Stop();
             PID_Reset(&pidL);
             PID_Reset(&pidR);
         }
+        if (g_spin_flag)
+        {
+            g_spin_flag = 0;
+            manual_active = 0;
+            Nav_Stop();
+            spin_active = 1;
+            spin_remain = (float)g_spin_deg;
+            spin_last_yaw = yaw;
+            spin_ms = now;
+        }
+
         if (g_target_ready)
         {
             g_target_ready = 0;
+            manual_active = 0;
             Nav_SetTarget((float)g_target_x, (float)g_target_y);
         }
 
+        /* 手动遥控：收到 DRIVE 帧就进入手动，400ms 没新帧自动停 */
+        if (g_manual_beat != last_beat)
+        {
+            last_beat = g_manual_beat;
+            last_manual_ms = now;
+            manual_active = 1;
+            Nav_Stop();
+        }
+        if (manual_active && (now - last_manual_ms > 400))
+        {
+            manual_active = 0;
+            Motor_Stop();
+            PID_Reset(&pidL);
+            PID_Reset(&pidR);
+        }
+
         /* 4. 导航 → 目标轮速 */
-        if (Nav_IsActive())
+        if (spin_active)
+        {
+            float d = yaw - spin_last_yaw;   /* 本拍转过的角度 */
+            float us;
+
+            while (d >  180.0f) d -= 360.0f;
+            while (d < -180.0f) d += 360.0f;
+            spin_last_yaw = yaw;
+            spin_remain -= d;                /* 累计，支持 >180° 多圈 */
+
+            if (fabsf(spin_remain) < 3.0f || (now - spin_ms) > 6000)
+            {
+                spin_active = 0;
+                Motor_Stop();
+                PID_Reset(&pidL);
+                PID_Reset(&pidR);
+                tvL = 0.0f;
+                tvR = 0.0f;
+            }
+            else
+            {
+                us = Clamp_F(4.0f * spin_remain, -260.0f, 260.0f);
+                tvL = -us;
+                tvR =  us;
+            }
+        }
+        else if (manual_active)
+        {
+            tvL = (float)g_manual_vl;
+            tvR = (float)g_manual_vr;
+        }
+        else if (Nav_IsActive())
         {
             Nav_Update(pos_x, pos_y, yaw, &tvL, &tvR, dt);
         }
@@ -134,6 +234,7 @@ int main(void)
             oled_tick = 0;
             OLED_ShowString(1, 1, "YAW ");
             OLED_ShowSignedNum(1, 5, (int32_t)yaw, 4);
+            OLED_ShowChar(1, 12, spin_active ? 'S' : (manual_active ? 'M' : 'N'));
             OLED_ShowString(2, 1, "VL ");
             OLED_ShowSignedNum(2, 4, (int32_t)vL, 5);
             OLED_ShowString(3, 1, "VR ");
@@ -145,3 +246,4 @@ int main(void)
         Delay_ms(10);
     }
 }
+

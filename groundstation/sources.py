@@ -6,7 +6,8 @@ import random
 import threading
 import time
 
-from protocol import FrameParser, TYPE_POSE, decode_pose, encode_stop, encode_target
+from protocol import (FrameParser, TYPE_POSE, TYPE_LED, decode_pose, encode_drive,
+                     encode_led, encode_spin, encode_stop, encode_target)
 
 
 class SimSource:
@@ -21,6 +22,8 @@ class SimSource:
         self.yaw = 0.0
         self.v = 0.0
         self.target = None
+        self.vl = 0.0
+        self.vr = 0.0
         self._run = False
         self._th = None
 
@@ -35,9 +38,23 @@ class SimSource:
     def send_target(self, x_mm, y_mm):
         self.target = (float(x_mm), float(y_mm))
 
+    def send_spin(self, deg):
+        self.target = None
+        self.vl = self.vr = 0.0
+
+    def send_led(self, duty):
+        pass
+
+    def send_drive(self, vl, vr):
+        """手动遥控：给定左右轮线速度 mm/s。"""
+        self.vl = float(vl)
+        self.vr = float(vr)
+        self.target = None
+
     def emergency_stop(self):
         self.target = None
         self.v = 0.0
+        self.vl = self.vr = 0.0
 
     def _loop(self):
         dt = 0.02
@@ -57,6 +74,11 @@ class SimSource:
                     self.v = min(300.0, 60.0 + dist * 0.6) * max(0.15, 1 - abs(err) / 120)
                     self.x += self.v * math.cos(math.radians(self.yaw)) * dt
                     self.y += self.v * math.sin(math.radians(self.yaw)) * dt
+            elif self.vl or self.vr:
+                self.v = (self.vl + self.vr) * 0.5
+                self.yaw = (self.yaw + (self.vr - self.vl) * 0.5 * dt) % 360
+                self.x += self.v * math.cos(math.radians(self.yaw)) * dt
+                self.y += self.v * math.sin(math.radians(self.yaw)) * dt
             else:
                 self.v *= 0.9
 
@@ -92,9 +114,20 @@ class SerialSource:
             for ftype, payload in self.parser.feed(data):
                 if ftype == TYPE_POSE and len(payload) == 8:
                     self.q.put(decode_pose(payload))
+                elif ftype == TYPE_LED and len(payload) == 1:
+                    self.q.put({"led": payload[0]})
 
     def send_target(self, x_mm, y_mm):
         self.ser.write(encode_target(x_mm, y_mm))
+
+    def send_drive(self, vl, vr):
+        self.ser.write(encode_drive(vl, vr))
+
+    def send_spin(self, deg):
+        self.ser.write(encode_spin(deg))
+
+    def send_led(self, duty):
+        self.ser.write(encode_led(duty))
 
     def emergency_stop(self):
         self.ser.write(encode_stop())
@@ -105,3 +138,5 @@ class SerialSource:
             self.ser.close()
         except Exception:
             pass
+
+
