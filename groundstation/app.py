@@ -179,7 +179,7 @@ class GroundStation(tk.Tk):
         self.speed_label = tk.Label(tip, text="220 mm/s", bg=PANEL, fg=INK,
                                     font=("Consolas", 10, "bold"))
         self.speed_label.pack(anchor="e", padx=12)
-        tk.Scale(tip, from_=60, to=380, orient="horizontal", variable=self.speed,
+        tk.Scale(tip, from_=60, to=600, orient="horizontal", variable=self.speed,
                  showvalue=False, bg=PANEL, highlightthickness=0,
                  command=self._on_speed).pack(fill="x", padx=8)
 

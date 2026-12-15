@@ -40,6 +40,8 @@ static uint8_t  pivot_active = 0;
 static float    pivot_remain = 0.0f;
 static float    pivot_last_yaw = 0.0f;
 static uint32_t pivot_ms = 0;
+static int8_t   facing = 1;      /* +1 当前朝前，-1 当前朝后 */
+static uint8_t  pivot_turn = 0;  /* 本次掉头方向(角度) */
 static uint8_t  imu_ok = 0;
 
 #define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
@@ -250,8 +252,33 @@ int main(void)
         }
         else if (manual_active)
         {
-            tvL = (float)g_manual_vl;
-            tvR = (float)g_manual_vr;
+            int8_t dir;
+            float mag;
+
+            /* 前进/后退要交替：先绕前端转 180°，再正向行驶 */
+            if ((g_manual_vl + g_manual_vr) < 0) dir = -1;
+            else                                 dir =  1;
+
+            mag = (fabsf((float)g_manual_vl) + fabsf((float)g_manual_vr)) * 0.5f;
+
+            if (dir != facing && !pivot_active && mag > 40.0f)
+            {
+                /* 根据当前朝向决定往哪边转，避免总往一边绕 */
+                pivot_turn = 180;   /* 始终正向绕，保证两轮不反转 */
+                facing     = dir;
+
+                pivot_active  = 1;
+                pivot_remain  = (float)pivot_turn;
+                pivot_last_yaw = yaw;
+                pivot_ms      = now;
+                tvL = 0.0f;
+                tvR = 0.0f;
+            }
+            else if (!pivot_active)
+            {
+                tvL = fabsf((float)g_manual_vl);
+                tvR = fabsf((float)g_manual_vr);
+            }
         }
         else if (Nav_IsActive())
         {
@@ -311,4 +338,6 @@ int main(void)
         Delay_ms(10);
     }
 }
+
+
 

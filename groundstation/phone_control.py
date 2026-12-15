@@ -96,7 +96,7 @@ PAGE = """<!doctype html>
 
 <div class="speed">
   <div class="speedhead"><span>速度</span><b id="speedval">220 mm/s</b></div>
-  <input id="speed" type="range" min="60" max="380" step="10" value="220">
+  <input id="speed" type="range" min="60" max="600" step="10" value="220">
 </div>
 
 <div class="trick">
@@ -226,12 +226,13 @@ function onTilt(e) {
   const sign = document.getElementById('invert').checked ? -1 : 1;
   fb *= sign; lr *= sign;
   const dz = 6;
-  const v = Math.abs(fb) > dz ? clamp(fb / 45, -1, 1) * V : 0;
-  const w = Math.abs(lr) > dz ? clamp(lr / 45, -1, 1) * V * 0.68 : 0;
+  const v = Math.abs(fb) > dz ? clamp(fb / 60, -1, 1) * V : 0;
+  const w = Math.abs(lr) > dz ? clamp(lr / 60, -1, 1) * V * 0.68 : 0;
   tiltLatest = {v, w};
 
   document.getElementById('tiltinfo').textContent =
-    '前倾 ' + fb.toFixed(0) + '°  侧倾 ' + lr.toFixed(0) + '°';
+    '前倾 ' + fb.toFixed(0) + '°  侧倾 ' + lr.toFixed(0) + '°  →  ' +
+    Math.round(v) + ' / ' + Math.round(w) + ' mm/s';
 }
 
 document.getElementById('tilt').onclick = () => (tiltOn ? stopTilt() : startTilt());
