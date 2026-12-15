@@ -171,6 +171,16 @@ class GroundStation(tk.Tk):
         tk.Label(tip, text="空格 = 急停   松开方向键自动刹车", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12, pady=(0, 8))
 
+        tk.Label(tip, text="速度", bg=PANEL, fg=ACCENT,
+                 font=("Microsoft YaHei", 9, "bold")).pack(anchor="w", padx=12)
+        self.speed = tk.IntVar(value=220)
+        self.speed_label = tk.Label(tip, text="220 mm/s", bg=PANEL, fg=INK,
+                                    font=("Consolas", 10, "bold"))
+        self.speed_label.pack(anchor="e", padx=12)
+        tk.Scale(tip, from_=60, to=380, orient="horizontal", variable=self.speed,
+                 showvalue=False, bg=PANEL, highlightthickness=0,
+                 command=self._on_speed).pack(fill="x", padx=8)
+
         # D-PAD：鼠标按住驱动，不依赖键盘焦点
         dp = tk.Frame(tip, bg=PANEL)
         dp.pack(fill="x", padx=12, pady=(0, 8))
@@ -190,18 +200,6 @@ class GroundStation(tk.Tk):
         tk.Button(dp, text="J 原地左转", bg="#dbe7ff", relief="flat",
                   font=("Microsoft YaHei", 9),
                   command=lambda: self._spin(360)).grid(row=1, column=2, padx=2, pady=2)
-
-        ledf = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
-        ledf.pack(fill="x", pady=(12, 0))
-        tk.Label(ledf, text="板载 LED 亮度", bg=PANEL, fg=ACCENT,
-                 font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 0))
-        self.led_val = tk.IntVar(value=0)
-        self.led_label = tk.Label(ledf, text="0 %", bg=PANEL, fg=INK,
-                                  font=("Consolas", 11, "bold"))
-        self.led_label.pack(anchor="e", padx=12)
-        tk.Scale(ledf, from_=0, to=100, orient="horizontal", variable=self.led_val,
-                 showvalue=False, command=self._on_led, bg=PANEL,
-                 highlightthickness=0, length=260).pack(fill="x", padx=8, pady=(0, 6))
 
         logf = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
         logf.pack(fill="both", expand=True, pady=(12, 0))
@@ -330,24 +328,18 @@ class GroundStation(tk.Tk):
         v = 0.0
         w = 0.0
         if "up" in self.keys:
-            v += 220.0
+            v += self.speed.get()
         if "down" in self.keys:
-            v -= 220.0
+            v -= self.speed.get()
         if "left" in self.keys:
-            w += 150.0
+            w += self.speed.get() * 0.68
         if "right" in self.keys:
-            w -= 150.0
+            w -= self.speed.get() * 0.68
         self._send_drive(int(v - w), int(v + w))
         self._drive_job = self.after(50, self._drive_tick)
 
-    def _on_led(self, val):
-        duty = int(float(val))
-        self.led_label.configure(text=f"{duty} %")
-        if self.source is not None:
-            try:
-                self.source.send_led(duty)
-            except Exception:
-                pass
+    def _on_speed(self, val):
+        self.speed_label.configure(text="%d mm/s" % int(float(val)))
 
     def _pivot(self, deg):
         if not self.source:
