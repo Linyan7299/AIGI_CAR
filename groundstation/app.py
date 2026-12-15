@@ -63,8 +63,6 @@ class GroundStation(tk.Tk):
         self.bind_all("<KeyPress-k>", lambda e: self._spin(-360))
         self.bind_all("<KeyPress-K>", lambda e: self._spin(-360))
         self.bind_all("<KeyPress-space>", lambda e: self._estop())
-        self.bind_all("<KeyPress-r>", lambda e: self._pivot(180))
-        self.bind_all("<KeyPress-R>", lambda e: self._pivot(180))
         self.after(40, self._tick)
 
     # ---------------- UI ----------------
@@ -168,8 +166,6 @@ class GroundStation(tk.Tk):
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
         tk.Label(tip, text="J 原地左转 360°   K 原地右转 360°", bg=PANEL, fg=GREEN,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12, pady=(4, 0))
-        tk.Label(tip, text="R 绕前端（万向轮）画弧 180°，两轮不反转", bg=PANEL, fg=BLUE,
-                 font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
         tk.Label(tip, text="空格 = 急停   松开方向键自动刹车", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12, pady=(0, 8))
 
@@ -196,9 +192,6 @@ class GroundStation(tk.Tk):
             b.bind("<ButtonPress-1>", lambda e, n=name: self._key(n, True))
             b.bind("<ButtonRelease-1>", lambda e, n=name: self._key(n, False))
             b.bind("<Leave>", lambda e, n=name: self._key(n, False))
-        tk.Button(dp, text="R 绕前端 180°", bg="#dbe7ff", relief="flat",
-                  font=("Microsoft YaHei", 10, "bold"),
-                  command=lambda: self._pivot(180)).grid(row=1, column=0, padx=2, pady=2)
         tk.Button(dp, text="J 原地左转", bg="#dbe7ff", relief="flat",
                   font=("Microsoft YaHei", 9),
                   command=lambda: self._spin(360)).grid(row=1, column=2, padx=2, pady=2)
@@ -260,8 +253,6 @@ class GroundStation(tk.Tk):
                             app.source.send_drive(g("vl"), g("vr"))
                         elif u.path == "/spin":
                             app.source.send_spin(g("deg", 360))
-                        elif u.path == "/pivot":
-                            app.source.send_pivot(g("deg", 180))
                         elif u.path == "/stop":
                             app.source.emergency_stop()
                     except Exception:
@@ -408,14 +399,6 @@ class GroundStation(tk.Tk):
     def _on_speed(self, val):
         self.speed_label.configure(text="%d mm/s" % int(float(val)))
 
-    def _pivot(self, deg):
-        if not self.source:
-            return
-        try:
-            self.source.send_pivot(deg)
-            self._log("绕前端转 %+d°" % deg)
-        except Exception as exc:
-            self._log("绕前端发送失败：%s" % exc)
 
     def _spin(self, deg):
         if not self.source:

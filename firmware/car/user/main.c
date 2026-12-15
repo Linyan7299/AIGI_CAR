@@ -36,12 +36,6 @@ static uint8_t  spin_active = 0;
 static float    spin_remain = 0.0f;
 static float    spin_last_yaw = 0.0f;
 static uint32_t spin_ms = 0;
-static uint8_t  pivot_active = 0;
-static float    pivot_remain = 0.0f;
-static float    pivot_last_yaw = 0.0f;
-static uint32_t pivot_ms = 0;
-static int8_t   facing = 1;      /* +1 当前朝前，-1 当前朝后 */
-static uint8_t  pivot_turn = 0;  /* 本次掉头方向(角度) */
 static uint8_t  imu_ok = 0;
 
 #define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
@@ -137,23 +131,10 @@ int main(void)
             g_stop_flag = 0;
             manual_active = 0;
             spin_active = 0;
-            pivot_active = 0;
             Nav_Stop();
             Motor_Stop();
             PID_Reset(&pidL);
             PID_Reset(&pidR);
-        }
-        if (g_pivot_flag)
-        {
-            g_pivot_flag = 0;
-            manual_active = 0;
-            spin_active = 0;
-            pivot_active = 0;
-            Nav_Stop();
-            pivot_active = 1;
-            pivot_remain = (float)g_pivot_deg;
-            pivot_last_yaw = yaw;
-            pivot_ms = now;
         }
 
         if (g_spin_flag)
@@ -191,40 +172,7 @@ int main(void)
         }
 
         /* 4. 导航 → 目标轮速 */
-        if (pivot_active)
-        {
-            float d = yaw - pivot_last_yaw;
-            float w, wr, v;
-
-            while (d >  180.0f) d -= 360.0f;
-            while (d < -180.0f) d += 360.0f;
-            pivot_last_yaw = yaw;
-            pivot_remain -= d;
-
-            if (fabsf(pivot_remain) < 3.0f || (now - pivot_ms) > 8000)
-            {
-                pivot_active = 0;
-                Motor_Stop();
-                PID_Reset(&pidL);
-                PID_Reset(&pidR);
-                tvL = 0.0f;
-                tvR = 0.0f;
-            }
-            else
-            {
-                /* 绕万向轮着地点画弧：v = w*L，左右 = v -/+ w*d */
-                w  = Clamp_F(3.0f * pivot_remain, -90.0f, 90.0f);
-                wr = w * DEG2RAD;
-                v  = wr * 140.0f;
-                tvL = v - wr * 70.0f;
-                tvR = v + wr * 70.0f;
-                if (tvL < -380.0f) tvL = -380.0f;
-                if (tvL >  380.0f) tvL =  380.0f;
-                if (tvR < -380.0f) tvR = -380.0f;
-                if (tvR >  380.0f) tvR =  380.0f;
-            }
-        }
-        else if (spin_active)
+        if (spin_active)
         {
             float d = yaw - spin_last_yaw;   /* 本拍转过的角度 */
             float us;
@@ -234,7 +182,7 @@ int main(void)
             spin_last_yaw = yaw;
             spin_remain -= d;                /* 累计，支持 >180° 多圈 */
 
-            if (fabsf(spin_remain) < 3.0f || (now - spin_ms) > 6000)
+            if (fabsf(spin_remain) < 3.0f || (now - spin_ms) > 5000)
             {
                 spin_active = 0;
                 Motor_Stop();
@@ -245,40 +193,15 @@ int main(void)
             }
             else
             {
-                us = Clamp_F(4.0f * spin_remain, -260.0f, 260.0f);
+                us = Clamp_F(6.0f * spin_remain, -420.0f, 420.0f);
                 tvL = -us;
                 tvR =  us;
             }
         }
         else if (manual_active)
         {
-            int8_t dir;
-            float mag;
-
-            /* 前进/后退要交替：先绕前端转 180°，再正向行驶 */
-            if ((g_manual_vl + g_manual_vr) < 0) dir = -1;
-            else                                 dir =  1;
-
-            mag = (fabsf((float)g_manual_vl) + fabsf((float)g_manual_vr)) * 0.5f;
-
-            if (dir != facing && !pivot_active && mag > 40.0f)
-            {
-                /* 根据当前朝向决定往哪边转，避免总往一边绕 */
-                pivot_turn = 180;   /* 始终正向绕，保证两轮不反转 */
-                facing     = dir;
-
-                pivot_active  = 1;
-                pivot_remain  = (float)pivot_turn;
-                pivot_last_yaw = yaw;
-                pivot_ms      = now;
-                tvL = 0.0f;
-                tvR = 0.0f;
-            }
-            else if (!pivot_active)
-            {
-                tvL = fabsf((float)g_manual_vl);
-                tvR = fabsf((float)g_manual_vr);
-            }
+            tvL = (float)g_manual_vl;
+            tvR = (float)g_manual_vr;
         }
         else if (Nav_IsActive())
         {
@@ -291,7 +214,7 @@ int main(void)
         }
 
         /* 5. 速度环：待机（N）直接停，避免编码器噪声让电机抖 */
-        if (!pivot_active && !spin_active && !manual_active && !Nav_IsActive())
+        if (!spin_active && !manual_active && !Nav_IsActive())
         {
             Motor_Stop();
             PID_Reset(&pidL);
@@ -324,7 +247,7 @@ int main(void)
             oled_tick = 0;
             OLED_ShowString(1, 1, "YAW ");
             OLED_ShowSignedNum(1, 5, (int32_t)yaw, 4);
-            OLED_ShowChar(1, 12, pivot_active ? 'P' : (spin_active ? 'S' : (manual_active ? 'M' : 'N')));
+            OLED_ShowChar(1, 12, spin_active ? 'S' : (manual_active ? 'M' : 'N'));
             OLED_ShowString(2, 1, "VL ");
             OLED_ShowSignedNum(2, 4, (int32_t)vL, 5);
             OLED_ShowString(3, 1, "VR ");

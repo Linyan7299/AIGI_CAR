@@ -22,7 +22,7 @@ import serial
 from serial.tools import list_ports
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from protocol import encode_drive, encode_pivot, encode_spin, encode_stop
+from protocol import encode_drive, encode_spin, encode_stop
 import phone_cert   # noqa: E402
 
 PORT = 8000
@@ -70,7 +70,6 @@ PAGE = """<!doctype html>
   #speed { width:100%; height:32px; }
   .trick { max-width:420px; margin:0 auto; display:grid;
            grid-template-columns:1fr 1fr; gap:10px; padding:0 16px; }
-  .trick .wide { grid-column:1 / span 2; }
   .trick button { height:64px; font-size:16px; background:#fbbf24;
                   box-shadow:0 4px 0 #b45309; }
   .tiltbox { max-width:420px; margin:16px auto 0; padding:0 16px; text-align:center; }
@@ -102,13 +101,14 @@ PAGE = """<!doctype html>
 <div class="trick">
   <button id="spinL">J 原地左转 360°</button>
   <button id="spinR">K 原地右转 360°</button>
-  <button id="pivot" class="wide">R 绕前端 180°</button>
 </div>
 
 <div class="tiltbox">
   <button id="tilt">开启体感（倾角控制）</button>
   <button id="calib" style="margin-top:8px;height:48px;font-size:15px;background:#fbbf24;box-shadow:0 4px 0 #b45309;">平放校准</button>
-  <label style="display:block;font-size:13px;color:#94a3b8;margin-top:6px;"><input type="checkbox" id="invert"> 方向反向</label>
+  <label style="display:inline-block;font-size:13px;color:#94a3b8;margin-top:6px;margin-right:14px;"><input type="checkbox" id="invfb"> 前后反向</label>
+  <label style="display:inline-block;font-size:13px;color:#94a3b8;margin-top:6px;"><input type="checkbox" id="invlr"> 左右反向</label>
+  <label style="display:block;font-size:13px;color:#94a3b8;"><input type="checkbox" id="landscape" checked> 横放（默认）</label>
   <div id="tiltinfo">未开启</div>
 </div>
 
@@ -154,7 +154,6 @@ bind('up', 'up'); bind('down', 'down'); bind('left', 'left'); bind('right', 'rig
 
 document.getElementById('spinL').onclick = () => fetch('/spin?deg=360');
 document.getElementById('spinR').onclick = () => fetch('/spin?deg=-360');
-document.getElementById('pivot').onclick = () => fetch('/pivot?deg=180');
 document.getElementById('speed').oninput = e => {
   V = parseInt(e.target.value, 10);
   document.getElementById('speedval').textContent = V + ' mm/s';
@@ -218,21 +217,27 @@ function onTilt(e) {
   }
   let fb = b - tiltBaseB;
   let lr = g - tiltBaseG;
-  const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-  if (Math.abs(ang) === 90) { const t = fb; fb = lr; lr = t; }
+  // 横放：手机长边朝左右，前后倾用 gamma，左右倾用 beta
+  if (document.getElementById('landscape').checked) {
+    const t = fb; fb = lr; lr = t;
+  }
 
-  fb = -fb;                 // 前后默认取反（实测方向相反）
-  lr = -lr;                 // 左右同样取反
-  const sign = document.getElementById('invert').checked ? -1 : 1;
-  fb *= sign; lr *= sign;
+  const isLand = document.getElementById('landscape').checked;
+  fb = isLand ? fb : -fb;   // 横放不取反，竖放取反
+  lr = isLand ? -lr : -lr;
+  const sFb = document.getElementById('invfb').checked ? -1 : 1;
+  const sLr = document.getElementById('invlr').checked ? -1 : 1;
+  fb *= sFb; lr *= sLr;
   const dz = 6;
+  // 前后倾 -> 速度；左右倾 -> 转向角（不是原地转速）
   const v = Math.abs(fb) > dz ? clamp(fb / 60, -1, 1) * V : 0;
-  const w = Math.abs(lr) > dz ? clamp(lr / 60, -1, 1) * V * 0.68 : 0;
+  const steer = Math.abs(lr) > dz ? clamp(lr / 60, -1, 1) : 0;
+  const w = v * steer;          // 车不动时不给转角，避免原地打转
   tiltLatest = {v, w};
 
   document.getElementById('tiltinfo').textContent =
-    '前倾 ' + fb.toFixed(0) + '°  侧倾 ' + lr.toFixed(0) + '°  →  ' +
-    Math.round(v) + ' / ' + Math.round(w) + ' mm/s';
+    '前倾 ' + fb.toFixed(0) + '°  侧倾 ' + lr.toFixed(0) + '°  →  转向角 ' +
+    (steer * 30).toFixed(0) + '°  ' + Math.round(v) + ' mm/s';
 }
 
 document.getElementById('tilt').onclick = () => (tiltOn ? stopTilt() : startTilt());
@@ -250,7 +255,6 @@ window.addEventListener('keydown', e => {
   if (k) { keys.add(k); start(); }
   if (e.key === 'j') fetch('/spin?deg=360');
   if (e.key === 'k') fetch('/spin?deg=-360');
-  if (e.key.toLowerCase() === 'r') fetch('/pivot?deg=180');
   if (e.key === ' ') fetch('/stop');
 });
 window.addEventListener('keyup', e => {
@@ -312,15 +316,6 @@ class Handler(BaseHTTPRequestHandler):
                 if SER and not SIM_MODE:
                     SER.write(encode_spin(deg))
             print("SPIN %d" % deg)
-            return self._send(200, json.dumps({"ok": True, "deg": deg}))
-
-        if u.path == "/pivot":
-            deg = int(float(q.get("deg", ["180"])[0]))
-            if SIM_MODE:
-                forward("/pivot", deg=deg)
-            with LOCK:
-                if SER and not SIM_MODE:
-                    SER.write(encode_pivot(deg))
             return self._send(200, json.dumps({"ok": True, "deg": deg}))
 
         if u.path == "/stop":

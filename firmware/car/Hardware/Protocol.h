@@ -21,8 +21,6 @@ extern int16_t           g_manual_vl;
 extern int16_t           g_manual_vr;
 extern volatile uint8_t  g_spin_flag;
 extern int16_t           g_spin_deg;
-extern volatile uint8_t  g_pivot_flag;
-extern int16_t           g_pivot_deg;
 
 void Protocol_Init(void);
 void Protocol_SendPose(int16_t x_mm, int16_t y_mm, int16_t yaw_ddeg, int16_t v_mms);
