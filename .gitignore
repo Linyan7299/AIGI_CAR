@@ -23,3 +23,7 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# 运行时生成的证书
+cert.pem
+key.pem

@@ -10,6 +10,7 @@
 import json
 import os
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -20,9 +21,11 @@ import serial
 from serial.tools import list_ports
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from protocol import encode_drive, encode_pivot, encode_spin, encode_stop   # noqa: E402
+from protocol import encode_drive, encode_pivot, encode_spin, encode_stop
+import phone_cert   # noqa: E402
 
 PORT = 8000
+HTTPS_PORT = 8443
 SER = None
 LOCK = threading.Lock()
 LAST = {"vl": 0, "vr": 0, "t": 0.0}
@@ -55,6 +58,10 @@ PAGE = """<!doctype html>
   .trick .wide { grid-column:1 / span 2; }
   .trick button { height:64px; font-size:16px; background:#fbbf24;
                   box-shadow:0 4px 0 #b45309; }
+  .tiltbox { max-width:420px; margin:16px auto 0; padding:0 16px; text-align:center; }
+  .tiltbox button { width:100%; height:60px; font-size:17px; background:#a78bfa;
+                    box-shadow:0 4px 0 #6d28d9; }
+  #tiltinfo { font-size:13px; color:#94a3b8; padding:8px 0; }
   #stop { max-width:420px; margin:16px auto; padding:0 16px; }
   #stop button { width:100%; height:70px; background:#ef4444; color:#fff;
                  box-shadow:0 4px 0 #991b1b; font-size:20px; }
@@ -81,6 +88,11 @@ PAGE = """<!doctype html>
   <button id="spinL">J 原地左转 360°</button>
   <button id="spinR">K 原地右转 360°</button>
   <button id="pivot" class="wide">R 绕前端 180°</button>
+</div>
+
+<div class="tiltbox">
+  <button id="tilt">开启体感（倾角控制）</button>
+  <div id="tiltinfo">未开启</div>
 </div>
 
 <div id="stop"><button id="estop">急停</button></div>
@@ -140,6 +152,68 @@ setInterval(() => {
       (st.age >= 0 ? '（' + st.age + 's 前）' : '');
   }).catch(() => {});
 }, 1000);
+
+// ---------- 体感（陀螺仪/加速度倾角） ----------
+let tiltOn = false, tiltBaseB = null, tiltBaseG = null, tiltLatest = {v:0, w:0}, tiltTimer = null;
+const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
+
+function startTilt() {
+  const enable = () => {
+    tiltOn = true;
+    tiltBaseB = tiltBaseG = null;
+    document.getElementById('tilt').textContent = '关闭体感';
+    document.getElementById('tiltinfo').textContent = '已开启，保持手机静止 0.5 秒完成零点校准…';
+    window.addEventListener('deviceorientation', onTilt);
+    tiltTimer = setInterval(() => {
+      send(Math.round(tiltLatest.v - tiltLatest.w), Math.round(tiltLatest.v + tiltLatest.w));
+    }, 100);
+  };
+
+  if (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then(p => {
+      if (p === 'granted') enable();
+      else alert('需要允许“动作与方向”权限');
+    }).catch(err => alert('体感权限失败：' + err));
+  } else if (typeof DeviceOrientationEvent === 'undefined') {
+    alert('此浏览器不支持体感');
+  } else {
+    enable();
+  }
+}
+
+function stopTilt() {
+  tiltOn = false;
+  window.removeEventListener('deviceorientation', onTilt);
+  if (tiltTimer) { clearInterval(tiltTimer); tiltTimer = null; }
+  tiltLatest = {v:0, w:0};
+  send(0, 0);
+  document.getElementById('tilt').textContent = '开启体感（倾角控制）';
+  document.getElementById('tiltinfo').textContent = '未开启';
+}
+
+function onTilt(e) {
+  const b = e.beta || 0, g = e.gamma || 0;
+  if (tiltBaseB === null) {
+    tiltBaseB = b; tiltBaseG = g;
+    document.getElementById('tiltinfo').textContent = '校准完成，倾斜手机控制';
+    return;
+  }
+  let fb = b - tiltBaseB;
+  let lr = g - tiltBaseG;
+  const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  if (Math.abs(ang) === 90) { const t = fb; fb = lr; lr = t; }
+
+  const dz = 4;
+  const v = Math.abs(fb) > dz ? clamp(fb / 45, -1, 1) * V : 0;
+  const w = Math.abs(lr) > dz ? clamp(lr / 45, -1, 1) * V * 0.68 : 0;
+  tiltLatest = {v, w};
+
+  document.getElementById('tiltinfo').textContent =
+    '前倾 ' + fb.toFixed(0) + '°  侧倾 ' + lr.toFixed(0) + '°';
+}
+
+document.getElementById('tilt').onclick = () => (tiltOn ? stopTilt() : startTilt());
 
 window.addEventListener('keydown', e => {
   const m = {w:'up', s:'down', a:'left', d:'right'};
@@ -290,12 +364,28 @@ def main():
 
     print("串口：%s @9600" % port_name)
     print("手机和电脑连同一个网络（同一 Wi-Fi，或电脑连手机热点）")
+
+    # HTTPS：iOS 的陀螺仪接口必须在 HTTPS 下才能用
+    phone_cert.ensure_cert(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cert.pem"),
+                           os.path.join(os.path.dirname(os.path.abspath(__file__)), "key.pem"),
+                           force=True)
+
     print("手机浏览器打开下面任意一个地址：")
     for ip in local_ips():
         print("    http://%s:%d" % (ip, PORT))
+        print("    https://%s:%d   ← 体感控制用这个" % (ip, HTTPS_PORT))
+    print("首次打开 HTTPS 会提示证书不安全，选“高级 → 继续访问”即可")
     print("按 Ctrl+C 退出")
 
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    httpsd = ThreadingHTTPServer(("0.0.0.0", HTTPS_PORT), Handler)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cert.pem"),
+                        os.path.join(os.path.dirname(os.path.abspath(__file__)), "key.pem"))
+    httpsd.socket = ctx.wrap_socket(httpsd.socket, server_side=True)
+    httpsd.serve_forever()
 
 
 if __name__ == "__main__":
