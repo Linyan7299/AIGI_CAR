@@ -26,6 +26,7 @@
 static PID  pidL, pidR;
 static float pos_x = 0.0f, pos_y = 0.0f;
 static float vL = 0.0f, vR = 0.0f;
+static float vLf = 0.0f, vRf = 0.0f;   /* 滤波后的轮速 */
 static uint32_t last_ms = 0;
 static uint16_t tele_tick = 0, oled_tick = 0;
 static uint8_t  manual_active = 0;
@@ -35,6 +36,10 @@ static uint8_t  spin_active = 0;
 static float    spin_remain = 0.0f;
 static float    spin_last_yaw = 0.0f;
 static uint32_t spin_ms = 0;
+static uint8_t  pivot_active = 0;
+static float    pivot_remain = 0.0f;
+static float    pivot_last_yaw = 0.0f;
+static uint32_t pivot_ms = 0;
 static uint8_t  imu_ok = 0;
 
 #define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
@@ -86,8 +91,8 @@ int main(void)
     Nav_Init();
     Millis_Init();
 
-    PID_Init(&pidL, 1.2f, 0.3f, 0.0f, 100.0f, 60.0f);
-    PID_Init(&pidR, 1.2f, 0.3f, 0.0f, 100.0f, 60.0f);
+    PID_Init(&pidL, 0.7f, 0.15f, 0.0f, 100.0f, 40.0f);
+    PID_Init(&pidR, 0.7f, 0.15f, 0.0f, 100.0f, 40.0f);
 
 #if STOP_ON_BOOT
     Motor_Stop();
@@ -109,6 +114,8 @@ int main(void)
         cntR = Encoder_GetRight();
         vL = (float)cntL * MM_PER_COUNT / dt;
         vR = (float)cntR * MM_PER_COUNT / dt;
+        vLf += 0.3f * (vL - vLf);
+        vRf += 0.3f * (vR - vRf);
 
         /* 2. 姿态 */
         if (imu_ok)
@@ -128,11 +135,25 @@ int main(void)
             g_stop_flag = 0;
             manual_active = 0;
             spin_active = 0;
+            pivot_active = 0;
             Nav_Stop();
             Motor_Stop();
             PID_Reset(&pidL);
             PID_Reset(&pidR);
         }
+        if (g_pivot_flag)
+        {
+            g_pivot_flag = 0;
+            manual_active = 0;
+            spin_active = 0;
+            pivot_active = 0;
+            Nav_Stop();
+            pivot_active = 1;
+            pivot_remain = (float)g_pivot_deg;
+            pivot_last_yaw = yaw;
+            pivot_ms = now;
+        }
+
         if (g_spin_flag)
         {
             g_spin_flag = 0;
@@ -168,7 +189,40 @@ int main(void)
         }
 
         /* 4. 导航 → 目标轮速 */
-        if (spin_active)
+        if (pivot_active)
+        {
+            float d = yaw - pivot_last_yaw;
+            float w, wr, v;
+
+            while (d >  180.0f) d -= 360.0f;
+            while (d < -180.0f) d += 360.0f;
+            pivot_last_yaw = yaw;
+            pivot_remain -= d;
+
+            if (fabsf(pivot_remain) < 3.0f || (now - pivot_ms) > 8000)
+            {
+                pivot_active = 0;
+                Motor_Stop();
+                PID_Reset(&pidL);
+                PID_Reset(&pidR);
+                tvL = 0.0f;
+                tvR = 0.0f;
+            }
+            else
+            {
+                /* 绕万向轮着地点画弧：v = w*L，左右 = v -/+ w*d */
+                w  = Clamp_F(3.0f * pivot_remain, -90.0f, 90.0f);
+                wr = w * DEG2RAD;
+                v  = wr * 140.0f;
+                tvL = v - wr * 70.0f;
+                tvR = v + wr * 70.0f;
+                if (tvL < -380.0f) tvL = -380.0f;
+                if (tvL >  380.0f) tvL =  380.0f;
+                if (tvR < -380.0f) tvR = -380.0f;
+                if (tvR >  380.0f) tvR =  380.0f;
+            }
+        }
+        else if (spin_active)
         {
             float d = yaw - spin_last_yaw;   /* 本拍转过的角度 */
             float us;
@@ -209,9 +263,18 @@ int main(void)
             tvR = 0.0f;
         }
 
-        /* 5. 速度环 */
-        Motor_SetLeft((int16_t)PID_Update(&pidL, tvL, vL, dt));
-        Motor_SetRight((int16_t)PID_Update(&pidR, tvR, vR, dt));
+        /* 5. 速度环：待机（N）直接停，避免编码器噪声让电机抖 */
+        if (!pivot_active && !spin_active && !manual_active && !Nav_IsActive())
+        {
+            Motor_Stop();
+            PID_Reset(&pidL);
+            PID_Reset(&pidR);
+        }
+        else
+        {
+            Motor_SetLeft((int16_t)PID_Update(&pidL, tvL, vLf, dt));
+            Motor_SetRight((int16_t)PID_Update(&pidR, tvR, vRf, dt));
+        }
 
         /* 6. 里程推算 */
         pos_x += (vL + vR) * 0.5f * cosf(yaw * DEG2RAD) * dt;
@@ -234,13 +297,15 @@ int main(void)
             oled_tick = 0;
             OLED_ShowString(1, 1, "YAW ");
             OLED_ShowSignedNum(1, 5, (int32_t)yaw, 4);
-            OLED_ShowChar(1, 12, spin_active ? 'S' : (manual_active ? 'M' : 'N'));
+            OLED_ShowChar(1, 12, pivot_active ? 'P' : (spin_active ? 'S' : (manual_active ? 'M' : 'N')));
             OLED_ShowString(2, 1, "VL ");
             OLED_ShowSignedNum(2, 4, (int32_t)vL, 5);
             OLED_ShowString(3, 1, "VR ");
             OLED_ShowSignedNum(3, 4, (int32_t)vR, 5);
-            OLED_ShowString(4, 1, "X ");
-            OLED_ShowSignedNum(4, 3, (int32_t)pos_x, 5);
+            OLED_ShowString(4, 1, "X");
+            OLED_ShowSignedNum(4, 2, (int32_t)pos_x, 5);
+            OLED_ShowString(4, 8, "Y");
+            OLED_ShowSignedNum(4, 9, (int32_t)pos_y, 5);
         }
 
         Delay_ms(10);

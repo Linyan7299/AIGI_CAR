@@ -7,7 +7,7 @@ import threading
 import time
 
 from protocol import (FrameParser, TYPE_POSE, TYPE_LED, decode_pose, encode_drive,
-                     encode_led, encode_spin, encode_stop, encode_target)
+                     encode_led, encode_pivot, encode_spin, encode_stop, encode_target)
 
 
 class SimSource:
@@ -43,6 +43,9 @@ class SimSource:
         self.vl = self.vr = 0.0
 
     def send_led(self, duty):
+        pass
+
+    def send_pivot(self, deg):
         pass
 
     def send_drive(self, vl, vr):
@@ -148,6 +151,9 @@ class SerialSource:
 
     def send_spin(self, deg):
         self._send(encode_spin(deg))
+
+    def send_pivot(self, deg):
+        self._send(encode_pivot(deg))
 
     def send_led(self, duty):
         self._send(encode_led(duty))

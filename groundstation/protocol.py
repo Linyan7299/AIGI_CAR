@@ -16,8 +16,9 @@ TYPE_STOP = 0x03
 TYPE_DRIVE = 0x04
 TYPE_SPIN = 0x05
 TYPE_LED = 0x06
+TYPE_PIVOT = 0x08
 
-TYPE_NAMES = {TYPE_POSE: "POSE", TYPE_TARGET: "TARGET", TYPE_STOP: "STOP", TYPE_DRIVE: "DRIVE", TYPE_SPIN: "SPIN", TYPE_LED: "LED"}
+TYPE_NAMES = {TYPE_POSE: "POSE", TYPE_TARGET: "TARGET", TYPE_STOP: "STOP", TYPE_DRIVE: "DRIVE", TYPE_SPIN: "SPIN", TYPE_LED: "LED", TYPE_PIVOT: "PIVOT"}
 
 
 def crc8(data: bytes, poly: int = 0x07, init: int = 0x00) -> int:
@@ -51,6 +52,11 @@ def encode_target(x_mm: int, y_mm: int) -> bytes:
 
 def encode_stop() -> bytes:
     return build_frame(TYPE_STOP, b"")
+
+
+def encode_pivot(angle_deg: int) -> bytes:
+    """绕前端（万向轮着地点）画弧转向，两轮不反转。"""
+    return build_frame(TYPE_PIVOT, struct.pack("<h", int(angle_deg)))
 
 
 def encode_led(duty: int) -> bytes:

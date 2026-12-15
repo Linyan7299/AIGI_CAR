@@ -28,6 +28,11 @@ static float Roll = 0.0f, Pitch = 0.0f, Yaw = 0.0f;
 static float BiasX = 0.0f, BiasY = 0.0f, BiasZ = 0.0f;
 static float AccNorm = 1.0f;
 static int16_t RawAx, RawAy, RawAz, RawGx, RawGy, RawGz;
+/* 一阶低通，抑制电机/底盘振动带来的高频噪声 */
+static float GxF = 0.0f, GyF = 0.0f, GzF = 0.0f;
+static float AxF = 0.0f, AyF = 0.0f, AzF = 0.0f;
+#define GYRO_LPF   0.35f   /* 越小越平滑、响应越慢 */
+#define ACC_LPF    0.20f
 
 /*--------------------------------------------------------------
  * 上电校准：模块必须静止
@@ -79,17 +84,22 @@ void Attitude_Update(float dt)
 	GyRate = ((float)RawGy - BiasY) / MPU6050_GYRO_LSB_PER_DPS;
 	GzRate = ((float)RawGz - BiasZ) / MPU6050_GYRO_LSB_PER_DPS;
 
+	/* 3b. 陀螺低通 + 加速度低通 */
+	GxF += GYRO_LPF * (GxRate - GxF);  GxRate = GxF;
+	GyF += GYRO_LPF * (GyRate - GyF);  GyRate = GyF;
+	GzF += GYRO_LPF * (GzRate - GzF);  GzRate = GzF;
+	AxF += ACC_LPF * ((float)RawAx - AxF);
+	AyF += ACC_LPF * ((float)RawAy - AyF);
+	AzF += ACC_LPF * ((float)RawAz - AzF);
+
 	/* 4. 加速度算重力倾角 */
-	RollAcc  = atan2f((float)RawAy, (float)RawAz) * RAD_TO_DEG;
-	PitchAcc = atan2f(-(float)RawAx,
-	                  sqrtf((float)RawAy * (float)RawAy + (float)RawAz * (float)RawAz)) * RAD_TO_DEG;
+	RollAcc  = atan2f(AyF, AzF) * RAD_TO_DEG;
+	PitchAcc = atan2f(-AxF, sqrtf(AyF * AyF + AzF * AzF)) * RAD_TO_DEG;
 
 	/* 4b. 加速度模长：静止时应该正好 1.000g。
 	 *     这个是判断"传感器给的数据是否可信"最快的一个指标——
 	 *     接线不良/读到错寄存器时，它会明显偏离 1 */
-	AccNorm = sqrtf((float)RawAx * (float)RawAx +
-	                (float)RawAy * (float)RawAy +
-	                (float)RawAz * (float)RawAz) / MPU6050_ACCEL_LSB_PER_G;
+	AccNorm = sqrtf(AxF * AxF + AyF * AyF + AzF * AzF) / MPU6050_ACCEL_LSB_PER_G;
 
 	/* 5. 互补滤波 */
 	Roll  = ALPHA * (Roll  + GxRate * dt) + (1.0f - ALPHA) * RollAcc;
