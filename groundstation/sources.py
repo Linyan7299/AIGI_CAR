@@ -24,6 +24,8 @@ class SimSource:
         self.target = None
         self.vl = 0.0
         self.vr = 0.0
+        self.spin_remain = 0.0
+        self.pivot_remain = 0.0
         self._run = False
         self._th = None
 
@@ -41,23 +43,32 @@ class SimSource:
     def send_spin(self, deg):
         self.target = None
         self.vl = self.vr = 0.0
+        self.pivot_remain = 0.0
+        self.spin_remain = float(deg)
 
     def send_led(self, duty):
         pass
 
     def send_pivot(self, deg):
-        pass
+        self.target = None
+        self.vl = self.vr = 0.0
+        self.spin_remain = 0.0
+        self.pivot_remain = float(deg)
 
     def send_drive(self, vl, vr):
         """手动遥控：给定左右轮线速度 mm/s。"""
         self.vl = float(vl)
         self.vr = float(vr)
         self.target = None
+        self.spin_remain = 0.0
+        self.pivot_remain = 0.0
 
     def emergency_stop(self):
         self.target = None
         self.v = 0.0
         self.vl = self.vr = 0.0
+        self.spin_remain = 0.0
+        self.pivot_remain = 0.0
 
     def _loop(self):
         dt = 0.02
@@ -77,9 +88,37 @@ class SimSource:
                     self.v = min(300.0, 60.0 + dist * 0.6) * max(0.15, 1 - abs(err) / 120)
                     self.x += self.v * math.cos(math.radians(self.yaw)) * dt
                     self.y += self.v * math.sin(math.radians(self.yaw)) * dt
+            elif abs(self.pivot_remain) > 0.5:
+                # 绕前端画弧：v = w*L，左右 = v -/+ w*d
+                w = max(-90.0, min(90.0, 3.0 * self.pivot_remain))
+                wr = math.radians(w)
+                v = wr * 140.0
+                vl = v - wr * 70.0
+                vr = v + wr * 70.0
+                self.v = v
+                self.vl, self.vr = vl, vr
+                d = self.yaw
+                self.yaw = (self.yaw + w * dt + 180.0) % 360.0 - 180.0
+                self.x += v * math.cos(math.radians(self.yaw)) * dt
+                self.y += v * math.sin(math.radians(self.yaw)) * dt
+                self.pivot_remain -= w * dt
+                if abs(self.pivot_remain) < 3.0:
+                    self.pivot_remain = 0.0
+                    self.vl = self.vr = 0.0
+            elif abs(self.spin_remain) > 0.5:
+                u = max(-260.0, min(260.0, 4.0 * self.spin_remain))
+                w_dps = math.degrees(2.0 * u / 140.0)
+                self.yaw = (self.yaw + w_dps * dt + 180.0) % 360.0 - 180.0
+                self.v = 0.0
+                self.spin_remain -= w_dps * dt
+                self.vl = -u
+                self.vr = u
+                if abs(self.spin_remain) < 3.0:
+                    self.spin_remain = 0.0
+                    self.vl = self.vr = 0.0
             elif self.vl or self.vr:
                 self.v = (self.vl + self.vr) * 0.5
-                self.yaw = (self.yaw + (self.vr - self.vl) * 0.5 * dt) % 360
+                self.yaw = (self.yaw + math.degrees((self.vr - self.vl) / 140.0) * dt + 180.0) % 360.0 - 180.0
                 self.x += self.v * math.cos(math.radians(self.yaw)) * dt
                 self.y += self.v * math.sin(math.radians(self.yaw)) * dt
             else:

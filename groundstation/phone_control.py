@@ -107,6 +107,7 @@ PAGE = """<!doctype html>
 <div class="tiltbox">
   <button id="tilt">开启体感（倾角控制）</button>
   <button id="calib" style="margin-top:8px;height:48px;font-size:15px;background:#fbbf24;box-shadow:0 4px 0 #b45309;">平放校准</button>
+  <label style="display:block;font-size:13px;color:#94a3b8;margin-top:6px;"><input type="checkbox" id="invert"> 方向反向</label>
   <div id="tiltinfo">未开启</div>
 </div>
 
@@ -219,6 +220,8 @@ function onTilt(e) {
   const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   if (Math.abs(ang) === 90) { const t = fb; fb = lr; lr = t; }
 
+  const sign = document.getElementById('invert').checked ? -1 : 1;
+  fb *= sign; lr *= sign;
   const dz = 6;
   const v = Math.abs(fb) > dz ? clamp(fb / 45, -1, 1) * V : 0;
   const w = Math.abs(lr) > dz ? clamp(lr / 45, -1, 1) * V * 0.68 : 0;

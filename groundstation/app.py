@@ -43,6 +43,7 @@ class GroundStation(tk.Tk):
         self._frame_count = 0
         self._fps = 0.0
         self._fps_t0 = time.time()
+        self._state = {"x": 0, "y": 0, "yaw": 0, "v": 0}
 
         self.keys = set()
         self._drive_job = None
@@ -234,6 +235,16 @@ class GroundStation(tk.Tk):
             def do_GET(self):
                 u = urlparse(self.path)
                 q = parse_qs(u.query)
+
+                if u.path == "/state":
+                    import json as _json
+                    body = _json.dumps(app._state).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
 
                 def g(k, d=0):
                     try:
@@ -535,6 +546,7 @@ class GroundStation(tk.Tk):
                     self._log("LED 确认 %d%%" % p["led"])
                     continue
                 self.pose = p
+                self._state = {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "v": p["v"]}
                 self.trail.append((time.time(), p["x"], p["y"], p["yaw"]))
                 if len(self.trail) > 6000:
                     del self.trail[:1000]
