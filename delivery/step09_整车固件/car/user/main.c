@@ -37,6 +37,7 @@ static float    spin_remain = 0.0f;
 static float    spin_last_yaw = 0.0f;
 static uint32_t spin_ms = 0;
 static uint8_t  imu_ok = 0;
+static int8_t   encSgnL = 1, encSgnR = 1;   /* 编码器计数方向修正 */
 
 #define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
 
@@ -79,7 +80,9 @@ int main(void)
     cntL = Encoder_GetLeft();
     cntR = Encoder_GetRight();
     Motor_Stop();
-    Motor_SetSign((cntL < 0) ? -1 : 1, (cntR < 0) ? -1 : 1);
+    /* 编码器反了只翻编码器，不翻电机：保证 + 永远是前进 */
+    encSgnL = (cntL < 0) ? -1 : 1;
+    encSgnR = (cntR < 0) ? -1 : 1;
     Delay_ms(250);
 #endif
     Serial2_Init(9600);   /* HC-05 出厂默认 9600 */
@@ -108,8 +111,8 @@ int main(void)
         /* 1. 轮速 */
         cntL = Encoder_GetLeft();
         cntR = Encoder_GetRight();
-        vL = (float)cntL * MM_PER_COUNT / dt;
-        vR = (float)cntR * MM_PER_COUNT / dt;
+        vL = (float)cntL * (float)encSgnL * MM_PER_COUNT / dt;
+        vR = (float)cntR * (float)encSgnR * MM_PER_COUNT / dt;
         vLf += 0.3f * (vL - vLf);
         vRf += 0.3f * (vR - vRf);
 
