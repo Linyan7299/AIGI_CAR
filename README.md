@@ -10,12 +10,12 @@
 |---|---|
 | `firmware/car/` | **整车固件**（速度环 + 到点导航 + 手动遥控 + 遥测） |
 | `firmware/checks/check01_LED` | 板载 LED（PA8）闪灯 |
-| `firmware/checks/check03_left_motor` | 左轮正反转 |
-| `firmware/checks/check04_both_motors` | 双轮正反转 |
-| `firmware/checks/check05_encoder` | 编码器计数（OLED 显示） |
-| `firmware/checks/check06_mpu6050` | MPU6050 六轴读数 |
-| `firmware/checks/check08_straight_line` | 航向闭环直行（PWM 微调） |
-| `firmware/checks/check10_ble_led_pwm` | 蓝牙控制板载 LED 亮度（PWM） |
+| `firmware/checks/check02_left_motor` | 左轮正反转 |
+| `firmware/checks/check03_both_motors` | 双轮正反转 |
+| `firmware/checks/check04_encoder` | 编码器计数（OLED 显示） |
+| `firmware/checks/check05_mpu6050` | MPU6050 六轴读数 |
+| `firmware/checks/check06_straight_line` | 航向闭环直行（PWM 微调） |
+| `firmware/checks/check07_ble_led_pwm` | 蓝牙控制板载 LED 亮度（PWM） |
 | `groundstation/` | 电脑地面站（tkinter）+ 手机网页遥控 |
 | `manue/` | 步骤文档与接线图（Word + PNG） |
 | `Step1/` | 车体组装与硬件确认 |
@@ -102,4 +102,5 @@ python phone_control.py
 
 本文档按实际调试过程记录：做了什么、测到什么、结论是什么。
 失败的尝试与原因一并保留，不做事后美化。
+
 
