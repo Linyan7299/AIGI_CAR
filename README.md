@@ -1,4 +1,4 @@
-# AEAI 小车 · 地面站与底盘控制
+﻿# AEAI 小车 · 地面站与底盘控制
 
 无人机方向嵌入式软件组终轮考核项目。载体为 R3X 四轮两驱底盘，主控 STM32F103RCT6，
 通过蓝牙与电脑地面站通信：车上回传位置、姿态、速度，地面站点击任意点下发目标，
@@ -9,13 +9,13 @@
 | 路径 | 内容 |
 |---|---|
 | `firmware/car/` | **整车固件**（速度环 + 到点导航 + 手动遥控 + 遥测） |
-| `firmware/checks/AEAICheck1` | 板载 LED（PA8）闪灯 |
-| `firmware/checks/AEAICheck3` | 左轮正反转 |
-| `firmware/checks/AEAICheck4` | 双轮正反转 |
-| `firmware/checks/AEAICheck5` | 编码器计数（OLED 显示） |
-| `firmware/checks/AEAICheck6` | MPU6050 六轴读数 |
-| `firmware/checks/AEAICheck8` | 航向闭环直行（PWM 微调） |
-| `firmware/checks/AEAICheck10` | 蓝牙控制板载 LED 亮度（PWM） |
+| `firmware/checks/check01_LED` | 板载 LED（PA8）闪灯 |
+| `firmware/checks/check03_left_motor` | 左轮正反转 |
+| `firmware/checks/check04_both_motors` | 双轮正反转 |
+| `firmware/checks/check05_encoder` | 编码器计数（OLED 显示） |
+| `firmware/checks/check06_mpu6050` | MPU6050 六轴读数 |
+| `firmware/checks/check08_straight_line` | 航向闭环直行（PWM 微调） |
+| `firmware/checks/check10_ble_led_pwm` | 蓝牙控制板载 LED 亮度（PWM） |
 | `groundstation/` | 电脑地面站（tkinter）+ 手机网页遥控 |
 | `manue/` | 步骤文档与接线图（Word + PNG） |
 | `Step1/` | 车体组装与硬件确认 |
@@ -102,3 +102,4 @@ python phone_control.py
 
 本文档按实际调试过程记录：做了什么、测到什么、结论是什么。
 失败的尝试与原因一并保留，不做事后美化。
+
