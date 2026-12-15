@@ -126,8 +126,8 @@ function tick() {
   let v = 0, w = 0;
   if (keys.has('up')) v += V;
   if (keys.has('down')) v -= V;
-  if (keys.has('left')) w -= V * 0.68;
-  if (keys.has('right')) w += V * 0.68;
+  if (keys.has('left')) w += V * 0.68;
+  if (keys.has('right')) w -= V * 0.68;
   send(Math.round(v - w), Math.round(v + w));
 }
 
@@ -222,6 +222,7 @@ function onTilt(e) {
   if (Math.abs(ang) === 90) { const t = fb; fb = lr; lr = t; }
 
   fb = -fb;                 // 前后默认取反（实测方向相反）
+  lr = -lr;                 // 左右同样取反
   const sign = document.getElementById('invert').checked ? -1 : 1;
   fb *= sign; lr *= sign;
   const dz = 6;
