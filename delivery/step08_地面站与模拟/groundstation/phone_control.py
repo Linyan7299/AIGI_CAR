@@ -81,7 +81,7 @@ PAGE = """<!doctype html>
                  box-shadow:0 4px 0 #991b1b; font-size:20px; }
 </style></head>
 <body>
-<header>AEAI 小车遥控 <span style="font-size:12px;color:#c7d2e8">v2</span></header>
+<header>AEAI 小车遥控 <span style="font-size:12px;color:#c7d2e8">v3</span></header>
 <div id="stat">连接中…</div>
 
 <div class="pad">
@@ -106,6 +106,7 @@ PAGE = """<!doctype html>
 <div class="tiltbox">
   <button id="tilt">开启体感（倾角控制）</button>
   <button id="calib" style="margin-top:8px;height:48px;font-size:15px;background:#fbbf24;box-shadow:0 4px 0 #b45309;">平放校准</button>
+  <button id="calvec" style="margin-top:6px;height:48px;font-size:15px;background:#34d399;box-shadow:0 4px 0 #059669;">方向校准</button>
   <label style="display:inline-block;font-size:13px;color:#94a3b8;margin-top:6px;margin-right:14px;"><input type="checkbox" id="invfb"> 前后反向</label>
   <label style="display:inline-block;font-size:13px;color:#94a3b8;margin-top:6px;"><input type="checkbox" id="invlr"> 左右反向</label>
   <label style="display:block;font-size:13px;color:#94a3b8;"><input type="checkbox" id="landscape" checked> 横放（默认）</label>
@@ -169,15 +170,19 @@ setInterval(() => {
 }, 1000);
 
 // ---------- 体感（陀螺仪/加速度倾角） ----------
-let tiltOn = false, tiltBaseB = null, tiltBaseG = null, tiltLatest = {v:0, w:0}, tiltTimer = null;
+let tiltOn = false, tiltBaseB = null, tiltBaseG = null;
+let lastB = 0, lastG = 0;
+let fwdVec = null, leftVec = null;     // 由“方向校准”学习得到，单位向量
+let tiltLatest = {v:0, w:0}, tiltTimer = null;
 const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
 
 function startTilt() {
   const enable = () => {
     tiltOn = true;
     tiltBaseB = tiltBaseG = null;
+    fwdVec = leftVec = null;
     document.getElementById('tilt').textContent = '关闭体感';
-    document.getElementById('tiltinfo').textContent = '已开启，保持手机静止 0.5 秒完成零点校准…';
+    document.getElementById('tiltinfo').textContent = '已开启：请先平放，再点“平放校准”';
     window.addEventListener('deviceorientation', onTilt);
     tiltTimer = setInterval(() => {
       send(Math.round(tiltLatest.v - tiltLatest.w), Math.round(tiltLatest.v + tiltLatest.w));
@@ -202,40 +207,52 @@ function stopTilt() {
   window.removeEventListener('deviceorientation', onTilt);
   if (tiltTimer) { clearInterval(tiltTimer); tiltTimer = null; }
   tiltLatest = {v:0, w:0};
+  fwdVec = leftVec = null;
   send(0, 0);
   document.getElementById('tilt').textContent = '开启体感（倾角控制）';
   document.getElementById('tiltinfo').textContent = '未开启';
 }
 
+function deltaVec() {
+  return [lastB - (tiltBaseB || 0), lastG - (tiltBaseG || 0)];
+}
+
+function unit(v) {
+  const m = Math.hypot(v[0], v[1]);
+  return m > 1e-6 ? [v[0] / m, v[1] / m] : null;
+}
+
 function onTilt(e) {
   const b = e.beta || 0, g = e.gamma || 0;
-  if (tiltBaseB === null) {
-    tiltBaseB = b; tiltBaseG = g;
-    document.getElementById('tiltinfo').textContent = '校准完成，倾斜手机控制';
-    return;
-  }
-  let fb = b - tiltBaseB;
-  let lr = g - tiltBaseG;
-  // 横放：手机长边朝左右，前后倾用 gamma，左右倾用 beta
-  if (document.getElementById('landscape').checked) {
-    const t = fb; fb = lr; lr = t;
+  lastB = b; lastG = g;
+
+  if (tiltBaseB === null) { tiltBaseB = b; tiltBaseG = g; return; }
+
+  const d = deltaVec();
+  let f, s;
+
+  if (fwdVec && leftVec) {
+    // 投影到现场学习到的“前进/向左”方向
+    f = d[0] * fwdVec[0] + d[1] * fwdVec[1];
+    s = d[0] * leftVec[0] + d[1] * leftVec[1];
+  } else {
+    // 还没校准：按横/竖握法给个估计，仅用于看数值
+    const land = document.getElementById('landscape').checked;
+    if (land) { f = d[1]; s = d[0]; } else { f = d[0]; s = d[1]; }
   }
 
-  const isLand = document.getElementById('landscape').checked;
-  fb = -fb;                 // 实测方向统一取反（横/竖都是）
-  lr = -lr;
   const sFb = document.getElementById('invfb').checked ? -1 : 1;
   const sLr = document.getElementById('invlr').checked ? -1 : 1;
-  fb *= sFb; lr *= sLr;
+  f *= sFb; s *= sLr;
+
   const dz = 6;
-  // 前后倾 -> 速度；左右倾 -> 转向角（不是原地转速）
-  const v = Math.abs(fb) > dz ? clamp(fb / 60, 0, 1) * V : 0;
-  const steer = Math.abs(lr) > dz ? clamp(lr / 60, -1, 1) : 0;
-  const w = v * steer;          // 车不动时不给转角，避免原地打转
+  const v = Math.abs(f) > dz ? clamp(f / 60, 0, 1) * V : 0;
+  const steer = Math.abs(s) > dz ? clamp(s / 60, -1, 1) : 0;
+  const w = v * steer;
   tiltLatest = {v, w};
 
   document.getElementById('tiltinfo').textContent =
-    '前倾 ' + fb.toFixed(0) + '°  侧倾 ' + lr.toFixed(0) + '°  →  转向角 ' +
+    '前倾 ' + f.toFixed(0) + '°  侧倾 ' + s.toFixed(0) + '°  →  转向角 ' +
     (steer * 30).toFixed(0) + '°  ' + Math.round(v) + ' mm/s';
 }
 
@@ -243,9 +260,41 @@ document.getElementById('tilt').onclick = () => (tiltOn ? stopTilt() : startTilt
 
 document.getElementById('calib').onclick = () => {
   if (!tiltOn) { alert('先开启体感'); return; }
-  tiltBaseB = null;
+  tiltBaseB = lastB; tiltBaseG = lastG;
+  fwdVec = leftVec = null;
   send(0, 0);
-  document.getElementById('tiltinfo').textContent = '已清零：手机平放保持不动再松开';
+  document.getElementById('tiltinfo').textContent =
+    '已平放清零 → 把手机向前倾，点“方向校准”';
+};
+
+document.getElementById('calvec').onclick = () => {
+  if (!tiltOn) { alert('先开启体感'); return; }
+  if (tiltBaseB === null) { alert('先点“平放校准”'); return; }
+
+  const d = deltaVec();
+  const mag = Math.hypot(d[0], d[1]);
+
+  if (!fwdVec) {
+    if (mag < 10) { alert('请把手机向前倾斜约 30° 再点'); return; }
+    fwdVec = unit(d);
+    document.getElementById('tiltinfo').textContent =
+      '前进方向已记录 → 现在把手机向左倾，再点“方向校准”';
+    return;
+  }
+
+  if (!leftVec) {
+    if (mag < 10) { alert('请把手机向左倾斜约 30° 再点'); return; }
+    let u = unit(d);
+    const dot = u[0] * fwdVec[0] + u[1] * fwdVec[1];
+    u = [u[0] - dot * fwdVec[0], u[1] - dot * fwdVec[1]];
+    leftVec = unit(u) || [-fwdVec[1], fwdVec[0]];
+    document.getElementById('tiltinfo').textContent = '方向校准完成，可以控制';
+    return;
+  }
+
+  // 再点一次 = 重新校准
+  fwdVec = leftVec = null;
+  document.getElementById('tiltinfo').textContent = '重来：向前倾，点“方向校准”';
 };
 
 window.addEventListener('keydown', e => {
