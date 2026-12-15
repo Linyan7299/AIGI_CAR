@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """AEAI 小车地面站 v1 —— tkinter 实时轨迹 / 遥测 / 点击到点。"""
 import csv
 import math
@@ -28,8 +28,8 @@ class GroundStation(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("AEAI 小车地面站 v1")
-        self.geometry("1180x800")
-        self.minsize(1000, 700)
+        self.geometry("1220x980")
+        self.minsize(1060, 900)
         self.configure(bg=BG)
 
         self.source = None
@@ -133,17 +133,17 @@ class GroundStation(tk.Tk):
                  font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(10, 4))
         self.vals = {}
         for key, label, unit in [("x", "X", "mm"), ("y", "Y", "mm"),
-                                 ("yaw", "航向", "°"), ("v", "速度", "m/s"),
-                                 ("dist", "距目标", "mm")]:
+                                 ("yaw", "航向", "°"), ("dir", "朝向", ""),
+                                 ("v", "速度", "mm/s"), ("dist", "距目标", "mm")]:
             r = tk.Frame(tel, bg=PANEL)
-            r.pack(fill="x", padx=12, pady=2)
+            r.pack(fill="x", padx=12, pady=3)
             tk.Label(r, text=label, bg=PANEL, fg=MUTED, width=6, anchor="w",
-                     font=("Microsoft YaHei", 9)).pack(side="left")
-            v = tk.Label(r, text="--", bg=PANEL, fg=INK, anchor="e",
-                         font=("Consolas", 12, "bold"))
+                     font=("Microsoft YaHei", 11, "bold")).pack(side="left")
+            v = tk.Label(r, text="--", bg=PANEL, fg=ACCENT, anchor="e",
+                         font=("Consolas", 17, "bold"))
             v.pack(side="right")
-            tk.Label(r, text=unit, bg=PANEL, fg=MUTED, width=3, anchor="w",
-                     font=("Microsoft YaHei", 8)).pack(side="right")
+            tk.Label(r, text=unit, bg=PANEL, fg=MUTED, width=4, anchor="w",
+                     font=("Microsoft YaHei", 10)).pack(side="right")
             self.vals[key] = v
         tk.Label(tel, text="", bg=PANEL, height=1).pack()
 
@@ -500,10 +500,14 @@ class GroundStation(tk.Tk):
 
     def _update_labels(self):
         p = self.pose
+        yaw = p["yaw"] % 360
         self.vals["x"].configure(text=f"{p['x']:.0f}")
         self.vals["y"].configure(text=f"{p['y']:.0f}")
-        self.vals["yaw"].configure(text=f"{p['yaw']:.1f}")
-        self.vals["v"].configure(text=f"{p['v']/1000:.2f}")
+        self.vals["yaw"].configure(text=f"{yaw:.0f}")
+        self.vals["dir"].configure(text=("前" if yaw < 45 or yaw >= 315 else
+                                         "左" if yaw < 135 else
+                                         "后" if yaw < 225 else "右"))
+        self.vals["v"].configure(text=f"{p['v']:.0f}")
         if self.target:
             d = math.hypot(self.target[0] - p["x"], self.target[1] - p["y"])
             self.vals["dist"].configure(text=f"{d:.0f}")
@@ -523,3 +527,4 @@ class GroundStation(tk.Tk):
 if __name__ == "__main__":
     app = GroundStation()
     app.mainloop()
+
