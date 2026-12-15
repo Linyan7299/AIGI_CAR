@@ -25,10 +25,24 @@ from protocol import encode_drive, encode_pivot, encode_spin, encode_stop
 import phone_cert   # noqa: E402
 
 PORT = 8000
+SIM_MODE = False
 HTTPS_PORT = 8443
 SER = None
 LOCK = threading.Lock()
 LAST = {"vl": 0, "vr": 0, "t": 0.0}
+
+def forward(path, **params):
+    """把指令转给电脑上的地面站（127.0.0.1:8123，模拟模式）。"""
+    import urllib.request
+    import urllib.parse
+    url = "http://127.0.0.1:8123" + path
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    try:
+        urllib.request.urlopen(url, timeout=0.5).read()
+    except Exception:
+        pass
+
 
 PAGE = """<!doctype html>
 <html lang="zh"><head>
@@ -148,7 +162,7 @@ document.getElementById('estop').onclick = () => { stop(); fetch('/stop'); };
 setInterval(() => {
   fetch('/status').then(r => r.json()).then(st => {
     document.getElementById('stat').textContent =
-      (st.serial ? '串口 ' + st.port : '串口未打开') +
+      (st.sim ? '模拟模式' : (st.serial ? '串口 ' + st.port : '串口未打开')) +
       ' ｜ 最近指令 ' + st.vl + ',' + st.vr +
       (st.age >= 0 ? '（' + st.age + 's 前）' : '');
   }).catch(() => {});
@@ -263,6 +277,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/status":
             return self._send(200, json.dumps({
+                "sim": SIM_MODE,
                 "serial": SER is not None,
                 "port": getattr(SER, "port", ""),
                 "vl": LAST["vl"], "vr": LAST["vr"],
@@ -272,31 +287,40 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/drive":
             vl = int(float(q.get("vl", ["0"])[0]))
             vr = int(float(q.get("vr", ["0"])[0]))
+            if SIM_MODE:
+                forward("/drive", vl=vl, vr=vr)
             with LOCK:
-                if SER:
+                if SER and not SIM_MODE:
                     SER.write(encode_drive(vl, vr))
+                if SIM_MODE:
                     LAST.update(vl=vl, vr=vr, t=time.time())
             print("DRIVE vl=%4d vr=%4d" % (vl, vr))
             return self._send(200, json.dumps({"ok": True, "vl": vl, "vr": vr}))
 
         if u.path == "/spin":
             deg = int(float(q.get("deg", ["360"])[0]))
+            if SIM_MODE:
+                forward("/spin", deg=deg)
             with LOCK:
-                if SER:
+                if SER and not SIM_MODE:
                     SER.write(encode_spin(deg))
             print("SPIN %d" % deg)
             return self._send(200, json.dumps({"ok": True, "deg": deg}))
 
         if u.path == "/pivot":
             deg = int(float(q.get("deg", ["180"])[0]))
+            if SIM_MODE:
+                forward("/pivot", deg=deg)
             with LOCK:
-                if SER:
+                if SER and not SIM_MODE:
                     SER.write(encode_pivot(deg))
             return self._send(200, json.dumps({"ok": True, "deg": deg}))
 
         if u.path == "/stop":
+            if SIM_MODE:
+                forward("/stop")
             with LOCK:
-                if SER:
+                if SER and not SIM_MODE:
                     SER.write(encode_stop())
             return self._send(200, json.dumps({"ok": True}))
 
@@ -348,29 +372,38 @@ def pick_ports():
 
 
 def main():
-    global SER, PORT
-    if len(sys.argv) > 2:
-        PORT = int(sys.argv[2])
+    global SER, PORT, SIM_MODE
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    SIM_MODE = "--sim" in sys.argv
+    if len(args) > 1:
+        PORT = int(args[1])
 
-    cands = [sys.argv[1]] if len(sys.argv) > 1 else pick_ports()
-    if not cands:
-        print("没找到串口，请先配对 HC-05，或手动指定：python phone_control.py COM4")
-        return
+    if SIM_MODE:
+        print("模拟模式：不打开串口，指令转给电脑地面站（需先打开地面站并选模拟）")
+        print("手机打开控制台打印的地址即可，手机倾斜/按钮都会驱动电脑上的模拟小车")
+    else:
+        cands = [args[0]] if len(args) > 1 else pick_ports()
+        if not cands:
+            print("没找到串口，请先配对 HC-05，或手动指定：python phone_control.py COM4")
+            return
 
-    port_name = None
-    for name in cands:
-        try:
-            SER = serial.Serial(name, 9600, timeout=0.05)
-            port_name = name
-            break
-        except Exception as exc:
-            print("尝试 %s 失败：%s" % (name, exc))
+        port_name = None
+        for name in cands:
+            try:
+                SER = serial.Serial(name, 9600, timeout=0.05)
+                port_name = name
+                break
+            except Exception as exc:
+                print("尝试 %s 失败：%s" % (name, exc))
 
-    if SER is None:
-        print("所有串口都打不开。先把占用串口的程序关掉（地面站 / 串口助手 / Keil 的串口窗口），再运行。")
-        return
+        if SER is None:
+            print("所有串口都打不开。先把占用串口的程序关掉（地面站 / 串口助手 / Keil 的串口窗口），再运行。")
+            return
 
-    print("串口：%s @9600" % port_name)
+    if SIM_MODE:
+        print("串口：无（模拟模式）")
+    else:
+        print("串口：%s @9600" % port_name)
     print("手机和电脑连同一个网络（同一 Wi-Fi，或电脑连手机热点）")
 
     # HTTPS：iOS 的陀螺仪接口必须在 HTTPS 下才能用

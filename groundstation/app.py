@@ -48,6 +48,7 @@ class GroundStation(tk.Tk):
         self._drive_job = None
         self._build_ui()
         self._start_sim()
+        self._start_remote()
         self.focus_set()
         for k, name in (("W", "up"), ("S", "down"), ("A", "left"), ("D", "right"),
                         ("Up", "up"), ("Down", "down"),
@@ -208,6 +209,61 @@ class GroundStation(tk.Tk):
         self.logbox = tk.Text(logf, height=8, relief="flat", bg=PANEL, fg=MUTED,
                               font=("Consolas", 8), state="disabled", wrap="none")
         self.logbox.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+
+    # ---------------- 本机远程控制（手机模拟用） ----------------
+    def _start_remote(self):
+        """在 127.0.0.1:8123 开一个口，手机页发来的指令转给当前数据源。"""
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import urlparse, parse_qs
+
+        app = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _ok(self):
+                body = b'{"ok": true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                u = urlparse(self.path)
+                q = parse_qs(u.query)
+
+                def g(k, d=0):
+                    try:
+                        return int(float(q.get(k, [d])[0]))
+                    except Exception:
+                        return d
+
+                def act():
+                    if not app.source:
+                        return
+                    try:
+                        if u.path == "/drive":
+                            app.source.send_drive(g("vl"), g("vr"))
+                        elif u.path == "/spin":
+                            app.source.send_spin(g("deg", 360))
+                        elif u.path == "/pivot":
+                            app.source.send_pivot(g("deg", 180))
+                        elif u.path == "/stop":
+                            app.source.emergency_stop()
+                    except Exception:
+                        pass
+
+                app.after(0, act)
+                self._ok()
+
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", 8123), H)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+        except Exception:
+            pass
 
     # ---------------- 数据源 ----------------
     def _ports(self):
