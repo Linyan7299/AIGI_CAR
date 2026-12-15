@@ -20,7 +20,7 @@ import serial
 from serial.tools import list_ports
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from protocol import encode_drive, encode_spin, encode_stop   # noqa: E402
+from protocol import encode_drive, encode_pivot, encode_spin, encode_stop   # noqa: E402
 
 PORT = 8000
 SER = None
@@ -46,8 +46,13 @@ PAGE = """<!doctype html>
            box-shadow:0 4px 0 #0284c7; }
   button:active { transform:translateY(2px); box-shadow:0 2px 0 #0284c7; }
   .empty { visibility:hidden; }
+  .speed { max-width:420px; margin:0 auto 10px; padding:0 16px; }
+  .speedhead { display:flex; justify-content:space-between; font-size:14px;
+               color:#94a3b8; margin-bottom:6px; }
+  #speed { width:100%; height:32px; }
   .trick { max-width:420px; margin:0 auto; display:grid;
            grid-template-columns:1fr 1fr; gap:10px; padding:0 16px; }
+  .trick .wide { grid-column:1 / span 2; }
   .trick button { height:64px; font-size:16px; background:#fbbf24;
                   box-shadow:0 4px 0 #b45309; }
   #stop { max-width:420px; margin:16px auto; padding:0 16px; }
@@ -67,15 +72,21 @@ PAGE = """<!doctype html>
   <button id="right">D 右转</button>
 </div>
 
+<div class="speed">
+  <div class="speedhead"><span>速度</span><b id="speedval">220 mm/s</b></div>
+  <input id="speed" type="range" min="60" max="380" step="10" value="220">
+</div>
+
 <div class="trick">
-  <button id="spinL">J 左转 360°</button>
-  <button id="spinR">K 右转 360°</button>
+  <button id="spinL">J 原地左转 360°</button>
+  <button id="spinR">K 原地右转 360°</button>
+  <button id="pivot" class="wide">R 绕前端 180°</button>
 </div>
 
 <div id="stop"><button id="estop">急停</button></div>
 
 <script>
-const V = 220, W = 150;
+let V = 220;
 let keys = new Set(), timer = null;
 
 function send(vl, vr) {
@@ -86,8 +97,8 @@ function tick() {
   let v = 0, w = 0;
   if (keys.has('up')) v += V;
   if (keys.has('down')) v -= V;
-  if (keys.has('left')) w -= W;
-  if (keys.has('right')) w += W;
+  if (keys.has('left')) w -= V * 0.68;
+  if (keys.has('right')) w += V * 0.68;
   send(Math.round(v - w), Math.round(v + w));
 }
 
@@ -114,6 +125,11 @@ bind('up', 'up'); bind('down', 'down'); bind('left', 'left'); bind('right', 'rig
 
 document.getElementById('spinL').onclick = () => fetch('/spin?deg=360');
 document.getElementById('spinR').onclick = () => fetch('/spin?deg=-360');
+document.getElementById('pivot').onclick = () => fetch('/pivot?deg=180');
+document.getElementById('speed').oninput = e => {
+  V = parseInt(e.target.value, 10);
+  document.getElementById('speedval').textContent = V + ' mm/s';
+};
 document.getElementById('estop').onclick = () => { stop(); fetch('/stop'); };
 
 setInterval(() => {
@@ -131,6 +147,7 @@ window.addEventListener('keydown', e => {
   if (k) { keys.add(k); start(); }
   if (e.key === 'j') fetch('/spin?deg=360');
   if (e.key === 'k') fetch('/spin?deg=-360');
+  if (e.key.toLowerCase() === 'r') fetch('/pivot?deg=180');
   if (e.key === ' ') fetch('/stop');
 });
 window.addEventListener('keyup', e => {
@@ -186,6 +203,13 @@ class Handler(BaseHTTPRequestHandler):
                 if SER:
                     SER.write(encode_spin(deg))
             print("SPIN %d" % deg)
+            return self._send(200, json.dumps({"ok": True, "deg": deg}))
+
+        if u.path == "/pivot":
+            deg = int(float(q.get("deg", ["180"])[0]))
+            with LOCK:
+                if SER:
+                    SER.write(encode_pivot(deg))
             return self._send(200, json.dumps({"ok": True, "deg": deg}))
 
         if u.path == "/stop":
