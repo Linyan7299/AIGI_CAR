@@ -7,6 +7,7 @@
     python phone_control.py [COM口] [端口]
     不写 COM 口就自动找第一个可用串口（通常就是 HC-05 的）。
 """
+import io
 import json
 import os
 import socket
@@ -220,6 +221,7 @@ function onTilt(e) {
   const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   if (Math.abs(ang) === 90) { const t = fb; fb = lr; lr = t; }
 
+  fb = -fb;                 // 前后默认取反（实测方向相反）
   const sign = document.getElementById('invert').checked ? -1 : 1;
   fb *= sign; lr *= sign;
   const dz = 6;
@@ -371,7 +373,19 @@ def pick_ports():
             return 3
         return 2
 
-    return [p.device for p in sorted(ports, key=score)]
+    names = [p.device for p in sorted(ports, key=score)]
+
+    # 优先用 port.txt 里写的口（HC-05 的传出端口，通常是 COM7）
+    try:
+        import os as _os
+        cfg = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "port.txt")
+        if _os.path.exists(cfg):
+            want = io.open(cfg, encoding="utf-8").read().strip()
+            if want:
+                return [want]          # 指定了就只用它，失败会明确报错
+    except Exception:
+        pass
+    return names
 
 
 def main():
