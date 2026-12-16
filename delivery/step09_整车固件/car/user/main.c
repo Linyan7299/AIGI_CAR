@@ -91,6 +91,7 @@ int main(void)
     encSgnL = (cntL < 0) ? -1 : 1;
     encSgnR = (cntR < 0) ? -1 : 1;
     Delay_ms(250);
+    if (imu_ok) { Attitude_SetYaw(0.0f); }   /* 校准后重设 yaw 零点：地图方向=此时车头 */
 #endif
     Serial2_Init(9600);   /* HC-05 出厂默认 9600 */
     Protocol_Init();
