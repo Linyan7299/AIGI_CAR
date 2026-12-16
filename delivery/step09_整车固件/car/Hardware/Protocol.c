@@ -11,6 +11,9 @@ int16_t          g_manual_vl = 0;
 int16_t          g_manual_vr = 0;
 volatile uint8_t g_spin_flag = 0;
 int16_t          g_spin_deg = 0;
+volatile uint8_t g_straight_flag = 0;
+int16_t          g_straight_dist = 0;
+int16_t          g_straight_speed = 0;
 
 static uint8_t  s_buf[32];
 static uint8_t  s_len = 0;

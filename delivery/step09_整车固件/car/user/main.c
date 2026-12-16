@@ -39,6 +39,12 @@ static uint32_t spin_ms = 0;
 static uint8_t  imu_ok = 0;
 static int8_t   encSgnL = 1, encSgnR = 1;   /* 编码器计数方向修正 */
 static uint8_t  was_idle = 1;               /* 上一拍是否待机 */
+static uint8_t  straight_active = 0;
+static float    straight_yaw = 0.0f;
+static float    straight_dis = 0.0f;      /* 已走距离 mm */
+static float    straight_spd = 250.0f;
+static uint32_t straight_ms = 0;
+#define STRAIGHT_KP 2.2f
 
 #define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
 
@@ -142,10 +148,24 @@ int main(void)
             g_stop_flag = 0;
             manual_active = 0;
             spin_active = 0;
+            straight_active = 0;
             Nav_Stop();
             Motor_Stop();
             PID_Reset(&pidL);
             PID_Reset(&pidR);
+        }
+
+        if (g_straight_flag)
+        {
+            g_straight_flag = 0;
+            manual_active = 0;
+            spin_active = 0;
+            Nav_Stop();
+            straight_active = 1;
+            straight_yaw = yaw;
+            straight_dis = 0.0f;
+            straight_spd = (g_straight_speed > 80) ? (float)g_straight_speed : 250.0f;
+            straight_ms = now;
         }
 
         if (g_spin_flag)
@@ -183,7 +203,33 @@ int main(void)
         }
 
         /* 4. 导航 → 目标轮速 */
-        if (spin_active)
+        if (straight_active)
+        {
+            float e = straight_yaw - yaw;
+            float u;
+
+            while (e >  180.0f) e -= 360.0f;
+            while (e < -180.0f) e += 360.0f;
+
+            if (straight_dis >= (float)g_straight_dist ||
+                (now - straight_ms) > 30000 ||
+                g_straight_dist <= 0)
+            {
+                straight_active = 0;
+                Motor_Stop();
+                PID_Reset(&pidL);
+                PID_Reset(&pidR);
+                tvL = 0.0f;
+                tvR = 0.0f;
+            }
+            else
+            {
+                u = Clamp_F(STRAIGHT_KP * e, -120.0f, 120.0f);
+                tvL = straight_spd - u;
+                tvR = straight_spd + u;
+            }
+        }
+        else if (spin_active)
         {
             float d = yaw - spin_last_yaw;   /* 本拍转过的角度 */
             float us;
@@ -225,7 +271,7 @@ int main(void)
         }
 
         /* 5. 速度环：待机（N）直接停，避免编码器噪声让电机抖 */
-        if (!spin_active && !manual_active && !Nav_IsActive())
+        if (!straight_active && !spin_active && !manual_active && !Nav_IsActive())
         {
             Motor_Stop();
             PID_Reset(&pidL);
@@ -238,6 +284,7 @@ int main(void)
         }
 
         /* 6. 里程推算 */
+        if (straight_active) { straight_dis += (vL + vR) * 0.5f * dt; }
         pos_x += (vL + vR) * 0.5f * cosf(yaw * DEG2RAD) * dt;
         pos_y += (vL + vR) * 0.5f * sinf(yaw * DEG2RAD) * dt;
 
@@ -258,7 +305,7 @@ int main(void)
             oled_tick = 0;
             OLED_ShowString(1, 1, "YAW ");
             OLED_ShowSignedNum(1, 5, (int32_t)yaw, 4);
-            OLED_ShowChar(1, 12, spin_active ? 'S' : (manual_active ? 'M' : 'N'));
+            OLED_ShowChar(1, 12, straight_active ? 'G' : (spin_active ? 'S' : (manual_active ? 'M' : 'N')));
             OLED_ShowString(2, 1, "VL ");
             OLED_ShowSignedNum(2, 4, (int32_t)vL, 5);
             OLED_ShowString(3, 1, "VR ");
@@ -269,7 +316,7 @@ int main(void)
             OLED_ShowSignedNum(4, 9, (int32_t)pos_y, 5);
         }
 
-        was_idle = (uint8_t)(!spin_active && !manual_active && !Nav_IsActive());
+        was_idle = (uint8_t)(!straight_active && !spin_active && !manual_active && !Nav_IsActive());
 
         Delay_ms(10);
     }

@@ -251,6 +251,8 @@ class GroundStation(tk.Tk):
                     try:
                         if u.path == "/drive":
                             app.source.send_drive(g("vl"), g("vr"))
+                        elif u.path == "/straight":
+                            app.source.send_straight(g("dist", 5000), g("speed", 250))
                         elif u.path == "/spin":
                             app.source.send_spin(g("deg", 360))
                         elif u.path == "/stop":

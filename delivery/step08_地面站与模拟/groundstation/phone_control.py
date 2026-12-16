@@ -22,7 +22,7 @@ import serial
 from serial.tools import list_ports
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from protocol import encode_drive, encode_spin, encode_stop
+from protocol import encode_drive, encode_spin, encode_stop, encode_straight
 import phone_cert   # noqa: E402
 
 PORT = 8000
@@ -101,6 +101,7 @@ PAGE = """<!doctype html>
 <div class="trick">
   <button id="spinL">J 原地左转 360°</button>
   <button id="spinR">K 原地右转 360°</button>
+  <button id="straight" class="wide">5m 直线测试</button>
 </div>
 
 <div class="tiltbox">
@@ -154,6 +155,7 @@ bind('up', 'up'); bind('left', 'left'); bind('right', 'right');
 
 document.getElementById('spinL').onclick = () => fetch('/spin?deg=360');
 document.getElementById('spinR').onclick = () => fetch('/spin?deg=-360');
+document.getElementById('straight').onclick = () => fetch('/straight?dist=5000&speed=250');
 document.getElementById('speed').oninput = e => {
   V = parseInt(e.target.value, 10);
   document.getElementById('speedval').textContent = V + ' mm/s';
@@ -367,6 +369,17 @@ class Handler(BaseHTTPRequestHandler):
                     SER.write(encode_spin(deg))
             print("SPIN %d" % deg)
             return self._send(200, json.dumps({"ok": True, "deg": deg}))
+
+        if u.path == "/straight":
+            dist = int(float(q.get("dist", ["5000"])[0]))
+            speed = int(float(q.get("speed", ["250"])[0]))
+            if SIM_MODE:
+                forward("/straight", dist=dist, speed=speed)
+            with LOCK:
+                if SER and not SIM_MODE:
+                    SER.write(encode_straight(dist, speed))
+            print("STRAIGHT %d mm @%d" % (dist, speed))
+            return self._send(200, json.dumps({"ok": True, "dist": dist, "speed": speed}))
 
         if u.path == "/stop":
             if SIM_MODE:

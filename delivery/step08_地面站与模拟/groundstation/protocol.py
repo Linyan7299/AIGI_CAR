@@ -16,6 +16,7 @@ TYPE_STOP = 0x03
 TYPE_DRIVE = 0x04
 TYPE_SPIN = 0x05
 TYPE_LED = 0x06
+TYPE_STRAIGHT = 0x07
 TYPE_PIVOT = 0x08
 
 TYPE_NAMES = {TYPE_POSE: "POSE", TYPE_TARGET: "TARGET", TYPE_STOP: "STOP", TYPE_DRIVE: "DRIVE", TYPE_SPIN: "SPIN", TYPE_LED: "LED", TYPE_PIVOT: "PIVOT"}
@@ -57,6 +58,11 @@ def encode_stop() -> bytes:
 def encode_pivot(angle_deg: int) -> bytes:
     """绕前端（万向轮着地点）画弧转向，两轮不反转。"""
     return build_frame(TYPE_PIVOT, struct.pack("<h", int(angle_deg)))
+
+
+def encode_straight(dist_mm: int, speed_mms: int = 250) -> bytes:
+    """直线走指定距离（航向保持）。"""
+    return build_frame(TYPE_STRAIGHT, struct.pack("<hh", int(dist_mm), int(speed_mms)))
 
 
 def encode_led(duty: int) -> bytes:

@@ -26,6 +26,9 @@ class SimSource:
         self.vr = 0.0
         self.spin_remain = 0.0
         self.pivot_remain = 0.0
+        self.straight_remain = 0.0
+        self.straight_speed = 0.0
+        self.straight_yaw = 0.0
         self._run = False
         self._th = None
 
@@ -39,6 +42,9 @@ class SimSource:
 
     def send_target(self, x_mm, y_mm):
         self.target = (float(x_mm), float(y_mm))
+
+    def send_straight(self, dist_mm, speed_mms=250.0):
+        pass
 
     def send_spin(self, deg):
         self.target = None
@@ -55,6 +61,16 @@ class SimSource:
         self.spin_remain = 0.0
         self.pivot_remain = float(deg)
 
+    def send_straight(self, dist_mm, speed_mms=250.0):
+        """直线走 dist_mm，航向保持。"""
+        self.target = None
+        self.vl = self.vr = 0.0
+        self.spin_remain = 0.0
+        self.pivot_remain = 0.0
+        self.straight_remain = float(dist_mm)
+        self.straight_speed = float(speed_mms)
+        self.straight_yaw = self.yaw
+
     def send_drive(self, vl, vr):
         """手动遥控：给定左右轮线速度 mm/s。"""
         self.vl = float(vl)
@@ -62,8 +78,10 @@ class SimSource:
         self.target = None
         self.spin_remain = 0.0
         self.pivot_remain = 0.0
+        self.straight_remain = 0.0
 
     def emergency_stop(self):
+        self.straight_remain = 0.0
         self.target = None
         self.v = 0.0
         self.vl = self.vr = 0.0
@@ -88,6 +106,15 @@ class SimSource:
                     self.v = min(300.0, 60.0 + dist * 0.6) * max(0.15, 1 - abs(err) / 120)
                     self.x += self.v * math.cos(math.radians(self.yaw)) * dt
                     self.y += self.v * math.sin(math.radians(self.yaw)) * dt
+            elif abs(self.straight_remain) > 0.5:
+                self.yaw = self.straight_yaw
+                self.v = self.straight_speed
+                self.x += self.v * math.cos(math.radians(self.yaw)) * dt
+                self.y += self.v * math.sin(math.radians(self.yaw)) * dt
+                self.straight_remain -= self.v * dt
+                if self.straight_remain <= 0.0:
+                    self.straight_remain = 0.0
+                    self.v = 0.0
             elif abs(self.pivot_remain) > 0.5:
                 # 绕前端画弧：v = w*L，左右 = v -/+ w*d
                 w = max(-90.0, min(90.0, 3.0 * self.pivot_remain))
