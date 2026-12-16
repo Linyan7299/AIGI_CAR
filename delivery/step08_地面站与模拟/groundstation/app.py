@@ -35,6 +35,7 @@ class GroundStation(tk.Tk):
         self.source = None
         self.poses = queue.Queue()
         self.trail = []
+        self._last_trail = None
         self.target = None
         self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
         self.scale = 0.2
@@ -527,7 +528,10 @@ class GroundStation(tk.Tk):
                     continue
                 self.pose = p
                 self._state = {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "v": p["v"]}
-                self.trail.append((time.time(), p["x"], p["y"], p["yaw"]))
+                if (self._last_trail is None or
+                        math.hypot(p["x"] - self._last_trail[0], p["y"] - self._last_trail[1]) > 3.0):
+                    self.trail.append((time.time(), p["x"], p["y"], p["yaw"]))
+                    self._last_trail = (p["x"], p["y"])
                 if len(self.trail) > 6000:
                     del self.trail[:1000]
                 drained += 1

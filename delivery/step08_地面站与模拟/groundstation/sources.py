@@ -124,8 +124,8 @@ class SimSource:
             else:
                 self.v *= 0.9
 
-            self.x = max(0, min(3000, self.x + random.uniform(-0.6, 0.6)))
-            self.y = max(0, min(3000, self.y + random.uniform(-0.6, 0.6)))
+            self.x = max(0, min(3000, self.x + random.uniform(-0.15, 0.15)))
+            self.y = max(0, min(3000, self.y + random.uniform(-0.15, 0.15)))
 
             self.q.put({"x": self.x, "y": self.y, "yaw": self.yaw, "v": self.v})
             time.sleep(dt)

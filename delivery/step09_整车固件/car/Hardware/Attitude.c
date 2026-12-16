@@ -114,6 +114,7 @@ void Attitude_Update(float dt)
 float Attitude_GetRoll(void)  { return Roll;  }
 float Attitude_GetPitch(void) { return Pitch; }
 float Attitude_GetYaw(void)   { return Yaw;   }
+void  Attitude_SetYaw(float y) { Yaw = y; }
 
 void Attitude_GetRaw(int16_t *ax, int16_t *ay, int16_t *az,
                      int16_t *gx, int16_t *gy, int16_t *gz)

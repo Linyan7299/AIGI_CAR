@@ -38,6 +38,7 @@ static float    spin_last_yaw = 0.0f;
 static uint32_t spin_ms = 0;
 static uint8_t  imu_ok = 0;
 static int8_t   encSgnL = 1, encSgnR = 1;   /* 编码器计数方向修正 */
+static uint8_t  was_idle = 1;               /* 上一拍是否待机 */
 
 #define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
 
@@ -113,13 +114,20 @@ int main(void)
         cntR = Encoder_GetRight();
         vL = (float)cntL * (float)encSgnL * MM_PER_COUNT / dt;
         vR = (float)cntR * (float)encSgnR * MM_PER_COUNT / dt;
+        /* 待机且几乎不动：编码器噪声清零，避免里程漂移 */
+        if (was_idle && fabsf(vL) < 25.0f && fabsf(vR) < 25.0f)
+        {
+            vL = 0.0f; vR = 0.0f;
+        }
         vLf += 0.3f * (vL - vLf);
         vRf += 0.3f * (vR - vRf);
 
         /* 2. 姿态 */
         if (imu_ok)
         {
+            float yaw0 = Attitude_GetYaw();
             Attitude_Update(dt);
+            if (was_idle) { Attitude_SetYaw(yaw0); }   /* 静止不积分 yaw */
             yaw = Attitude_GetYaw();
         }
         else
@@ -260,6 +268,8 @@ int main(void)
             OLED_ShowString(4, 8, "Y");
             OLED_ShowSignedNum(4, 9, (int32_t)pos_y, 5);
         }
+
+        was_idle = (uint8_t)(!spin_active && !manual_active && !Nav_IsActive());
 
         Delay_ms(10);
     }

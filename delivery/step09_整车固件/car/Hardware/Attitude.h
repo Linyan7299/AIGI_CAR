@@ -24,7 +24,8 @@ void  Attitude_Update(float dt);  /* dt 单位：秒。内部自己读一次传�
 
 float Attitude_GetRoll(void);     /* 横滚角，单位：度，范围约 ±180 */
 float Attitude_GetPitch(void);    /* 俯仰角，单位：度，范围约 ±90  */
-float Attitude_GetYaw(void);      /* 偏航角，单位：度，范围 ±180，会漂 */
+float Attitude_GetYaw(void);
+void  Attitude_SetYaw(float y);      /* 偏航角，单位：度，范围 ±180，会漂 */
 
 /* 取最近一次用于解算的原始值，方便串口打印/对比 */
 void  Attitude_GetRaw(int16_t *ax, int16_t *ay, int16_t *az,
