@@ -388,9 +388,9 @@ class GroundStation(tk.Tk):
         if "up" in self.keys:
             v += self.speed.get()
         if "left" in self.keys:
-            w += self.speed.get() * 0.68
+            w += 150.0        # 转向速度固定，不受速度滑块影响
         if "right" in self.keys:
-            w -= self.speed.get() * 0.68
+            w -= 150.0
         self._send_drive(int(v - w), int(v + w))
         self._drive_job = self.after(50, self._drive_tick)
 

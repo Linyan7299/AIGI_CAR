@@ -126,8 +126,8 @@ function send(vl, vr) {
 function tick() {
   let v = 0, w = 0;
   if (keys.has('up')) v += V;
-  if (keys.has('left')) w += V * 0.68;
-  if (keys.has('right')) w -= V * 0.68;
+  if (keys.has('left')) w += 150;
+  if (keys.has('right')) w -= 150;
   send(Math.round(v - w), Math.round(v + w));
 }
 
@@ -248,7 +248,7 @@ function onTilt(e) {
   const dz = 6;
   const v = Math.abs(f) > dz ? clamp(f / 60, 0, 1) * V : 0;
   const steer = Math.abs(s) > dz ? clamp(s / 60, -1, 1) : 0;
-  const w = v * steer;
+  const w = steer * 150;   // 转向速度固定，不受速度影响
   tiltLatest = {v, w};
 
   document.getElementById('tiltinfo').textContent =
