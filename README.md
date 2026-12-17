@@ -18,7 +18,7 @@ delivery/
 ├─ step07_蓝牙/             [README](delivery/step07_蓝牙/README.md) check07_ble_led_pwm
 ├─ step08_地面站与模拟/     [README](delivery/step08_地面站与模拟/README.md) groundstation + sim
 ├─ step09_整车固件/         [README](delivery/step09_整车固件/README.md) car（最终固件）
-└─ step10_调试花絮/        [README](delivery/step10_调试花絮/README.md) 两段调试视频
+├─ step10_调试花絮/        [README](delivery/step10_调试花絮/README.md) 两段调试视频\n└─ step11_最终视频/        [README](delivery/step11_最终视频/README.md) 最终演示视频
 ```
 
 ## 完成情况
@@ -116,6 +116,7 @@ delivery\step08_地面站与模拟\groundstation\run_station.bat
 ## 说明
 
 按实际调试过程记录：做了什么、测到什么、结论是什么；失败尝试也保留。
+
 
 
 
