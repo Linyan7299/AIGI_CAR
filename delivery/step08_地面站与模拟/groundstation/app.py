@@ -20,7 +20,7 @@ BLUE = "#1565c0"
 GRID = "#dbe2ec"
 GRID_MAJOR = "#b9c4d4"
 
-WORLD_MM = 3000.0          # 场地 3m × 3m
+WORLD_MM = 6000.0          # 场地 6m × 6m（要能装下 5m 直线测试）
 CANVAS_PAD = 46
 
 
@@ -356,6 +356,11 @@ class GroundStation(tk.Tk):
         self.after(0, self._conn_fail, errs)
 
     def _conn_ok(self, port, baud, src):
+        # 新连接：清掉旧轨迹，避免模拟/上次的轨迹连到真车位置上
+        self.trail.clear()
+        self._last_trail = None
+        self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
+        self._state = dict(self.pose)
         self.focus_set()
         self._connecting = False
         self.source = src
@@ -549,7 +554,7 @@ class GroundStation(tk.Tk):
             self._fps_t0 = now
             self.status.configure(
                 text=f"{self.source.name if self.source else '未连接'} ｜ 帧率 {self._fps:.0f} Hz ｜ "
-                     f"轨迹 {len(self.trail)} 点 ｜ 场地 3×3 m")
+                     f"轨迹 {len(self.trail)} 点 ｜ 场地 6×6 m")
         self.after(40, self._tick)
 
     def _update_labels(self):
