@@ -155,6 +155,8 @@ class GroundStation(tk.Tk):
                   font=("Microsoft YaHei", 9)).pack(side="left", padx=6)
         tk.Button(ops, text="导出", command=self._export, relief="flat", bg="#e7ecf5",
                   font=("Microsoft YaHei", 9)).pack(side="left")
+        tk.Button(ops, text="5m 直线", command=self._straight, relief="flat", bg="#4ade80",
+                  font=("Microsoft YaHei", 9, "bold")).pack(side="left", padx=(6, 0))
 
         tip = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
         tip.pack(fill="x", pady=(12, 0))
@@ -404,6 +406,15 @@ class GroundStation(tk.Tk):
     def _on_speed(self, val):
         self.speed_label.configure(text="%d mm/s" % int(float(val)))
 
+
+    def _straight(self, dist=5000, speed=250):
+        if not self.source:
+            return
+        try:
+            self.source.send_straight(dist, speed)
+            self._log("5m 直线测试：%dmm @%dmm/s" % (dist, speed))
+        except Exception as exc:
+            self._log("直线测试发送失败：%s" % exc)
 
     def _spin(self, deg):
         if not self.source:

@@ -43,9 +43,6 @@ class SimSource:
     def send_target(self, x_mm, y_mm):
         self.target = (float(x_mm), float(y_mm))
 
-    def send_straight(self, dist_mm, speed_mms=250.0):
-        pass
-
     def send_spin(self, deg):
         self.target = None
         self.vl = self.vr = 0.0
@@ -223,6 +220,9 @@ class SerialSource:
 
     def send_led(self, duty):
         self._send(encode_led(duty))
+
+    def send_straight(self, dist_mm, speed_mms=250.0):
+        self._send(encode_straight(dist_mm, speed_mms))
 
     def emergency_stop(self):
         self._send(encode_stop())
