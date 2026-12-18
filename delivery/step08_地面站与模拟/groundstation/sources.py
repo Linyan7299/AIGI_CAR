@@ -41,6 +41,8 @@ class SimSource:
         self._run = False
 
     def send_target(self, x_mm, y_mm):
+        if self.straight_remain > 0.5:
+            return                    # 走直线期间，鼠标点选的导航目标优先级更低
         self.target = (float(x_mm), float(y_mm))
 
     def send_spin(self, deg):
@@ -88,7 +90,16 @@ class SimSource:
     def _loop(self):
         dt = 0.02
         while self._run:
-            if self.target:
+            if abs(self.straight_remain) > 0.5:
+                self.yaw = self.straight_yaw
+                self.v = self.straight_speed
+                self.x += self.v * math.cos(math.radians(self.yaw)) * dt
+                self.y += self.v * math.sin(math.radians(self.yaw)) * dt
+                self.straight_remain -= self.v * dt
+                if self.straight_remain <= 0.0:
+                    self.straight_remain = 0.0
+                    self.v = 0.0
+            elif self.target:
                 dx = self.target[0] - self.x
                 dy = self.target[1] - self.y
                 dist = math.hypot(dx, dy)
@@ -103,15 +114,6 @@ class SimSource:
                     self.v = min(300.0, 60.0 + dist * 0.6) * max(0.15, 1 - abs(err) / 120)
                     self.x += self.v * math.cos(math.radians(self.yaw)) * dt
                     self.y += self.v * math.sin(math.radians(self.yaw)) * dt
-            elif abs(self.straight_remain) > 0.5:
-                self.yaw = self.straight_yaw
-                self.v = self.straight_speed
-                self.x += self.v * math.cos(math.radians(self.yaw)) * dt
-                self.y += self.v * math.sin(math.radians(self.yaw)) * dt
-                self.straight_remain -= self.v * dt
-                if self.straight_remain <= 0.0:
-                    self.straight_remain = 0.0
-                    self.v = 0.0
             elif abs(self.pivot_remain) > 0.5:
                 # 绕前端画弧：v = w*L，左右 = v -/+ w*d
                 w = max(-90.0, min(90.0, 3.0 * self.pivot_remain))
@@ -148,8 +150,8 @@ class SimSource:
             else:
                 self.v *= 0.9
 
-            self.x = max(0, min(3000, self.x + random.uniform(-0.15, 0.15)))
-            self.y = max(0, min(3000, self.y + random.uniform(-0.15, 0.15)))
+            self.x = max(0, min(6000, self.x + random.uniform(-0.1, 0.1)))
+            self.y = max(0, min(6000, self.y + random.uniform(-0.1, 0.1)))
 
             self.q.put({"x": self.x, "y": self.y, "yaw": self.yaw, "v": self.v})
             time.sleep(dt)

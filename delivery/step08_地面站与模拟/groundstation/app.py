@@ -36,6 +36,8 @@ class GroundStation(tk.Tk):
         self.poses = queue.Queue()
         self.trail = []
         self._last_trail = None
+        self._fx = None
+        self._fy = None
         self.target = None
         self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
         self.scale = 0.2
@@ -361,7 +363,11 @@ class GroundStation(tk.Tk):
         # 新连接：清掉旧轨迹，避免模拟/上次的轨迹连到真车位置上
         self.trail.clear()
         self._last_trail = None
+        self._fx = None
+        self._fy = None
         self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
+        self._fx = None
+        self._fy = None
         self._state = dict(self.pose)
         self.focus_set()
         self._connecting = False
@@ -544,10 +550,17 @@ class GroundStation(tk.Tk):
                 if "led" in p:
                     self._log("LED 确认 %d%%" % p["led"])
                     continue
+                # 位置平滑，去里程毛刺
+                if self._fx is None:
+                    self._fx, self._fy = p["x"], p["y"]
+                else:
+                    self._fx += 0.35 * (p["x"] - self._fx)
+                    self._fy += 0.35 * (p["y"] - self._fy)
+                p = {"x": self._fx, "y": self._fy, "yaw": p["yaw"], "v": p["v"]}
                 self.pose = p
                 self._state = {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "v": p["v"]}
                 if (self._last_trail is None or
-                        math.hypot(p["x"] - self._last_trail[0], p["y"] - self._last_trail[1]) > 3.0):
+                        math.hypot(p["x"] - self._last_trail[0], p["y"] - self._last_trail[1]) > 6.0):
                     self.trail.append((time.time(), p["x"], p["y"], p["yaw"]))
                     self._last_trail = (p["x"], p["y"])
                 if len(self.trail) > 6000:
