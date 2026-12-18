@@ -34,6 +34,7 @@ class SimSource:
 
     def start(self):
         self._run = True
+        self._straight_until = 0.0
         self._th = threading.Thread(target=self._loop, daemon=True)
         self._th.start()
 
@@ -169,6 +170,7 @@ class SerialSource:
         self.parser = FrameParser()
         self.txq = queue.Queue()
         self._run = True
+        self._straight_until = 0.0
         self._th = threading.Thread(target=self._loop, daemon=True)
         self._th.start()
         self._tw = threading.Thread(target=self._writer, daemon=True)
@@ -209,6 +211,8 @@ class SerialSource:
                     self.q.put({"led": payload[0]})
 
     def send_target(self, x_mm, y_mm):
+        if time.time() < self._straight_until:
+            return                    # 直线期间，鼠标目标优先级更低
         self._send(encode_target(x_mm, y_mm))
 
     def send_drive(self, vl, vr):
@@ -224,9 +228,12 @@ class SerialSource:
         self._send(encode_led(duty))
 
     def send_straight(self, dist_mm, speed_mms=250.0):
+        sp = max(50.0, float(speed_mms))
+        self._straight_until = time.time() + float(dist_mm) / sp + 1.0
         self._send(encode_straight(dist_mm, speed_mms))
 
     def emergency_stop(self):
+        self._straight_until = 0.0
         self._send(encode_stop())
 
     def stop(self):

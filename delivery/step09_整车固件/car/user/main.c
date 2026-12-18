@@ -173,6 +173,7 @@ int main(void)
         {
             g_spin_flag = 0;
             manual_active = 0;
+            straight_active = 0;       /* 手动转圈/原地转接管 */
             Nav_Stop();
             spin_active = 1;
             spin_remain = (float)g_spin_deg;
@@ -183,8 +184,12 @@ int main(void)
         if (g_target_ready)
         {
             g_target_ready = 0;
-            manual_active = 0;
-            Nav_SetTarget((float)g_target_x, (float)g_target_y);
+            /* 直线期间忽略目标 */
+            if (!straight_active)
+            {
+                manual_active = 0;
+                Nav_SetTarget((float)g_target_x, (float)g_target_y);
+            }
         }
 
         /* 手动遥控：收到 DRIVE 帧就进入手动，400ms 没新帧自动停 */
@@ -193,6 +198,7 @@ int main(void)
             last_beat = g_manual_beat;
             last_manual_ms = now;
             manual_active = 1;
+            straight_active = 0;       /* 手按 W/A/D 接管 */
             Nav_Stop();
         }
         if (manual_active && (now - last_manual_ms > 400))
