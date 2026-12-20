@@ -195,6 +195,7 @@ class GroundStation(tk.Tk):
                           font=("Microsoft YaHei", 11, "bold"))
             b.grid(row=r, column=c, padx=2, pady=2)
             b.bind("<ButtonPress-1>", lambda e, n=name: self._key(n, True))
+            b.bind("<ButtonRelease-1>", lambda e, n=name: self._key(n, False))
         tk.Button(dp, text="J 原地左转", bg="#dbe7ff", relief="flat",
                   font=("Microsoft YaHei", 9),
                   command=lambda: self._spin(360)).grid(row=1, column=2, padx=2, pady=2)
