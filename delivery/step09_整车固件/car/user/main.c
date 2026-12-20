@@ -38,6 +38,7 @@ static float    spin_last_yaw = 0.0f;
 static uint32_t spin_ms = 0;
 static uint8_t  imu_ok = 0;
 static int8_t   encSgnL = 1, encSgnR = 1;   /* 编码器计数方向修正 */
+static uint16_t encMisL = 0, encMisR = 0;   /* 方向不符计数 */
 static uint8_t  was_idle = 1;               /* 上一拍是否待机 */
 static uint8_t  straight_active = 0;
 static float    straight_yaw = 0.0f;
@@ -286,6 +287,26 @@ int main(void)
         {
             tvL = 0.0f;
             tvR = 0.0f;
+        }
+
+        /* 4.5 自适应方向校正：指令正、实测却负 持续 0.7s -> 翻编码器符号 */
+        if (fabsf(tvL) > 80.0f && fabsf(vL) > 40.0f && (tvL * vL) < 0.0f) encMisL++;
+        else encMisL = 0;
+        if (encMisL >= 70)
+        {
+            encMisL = 0;
+            encSgnL = (int8_t)(-encSgnL);
+            vL = -vL; vLf = -vLf;
+            PID_Reset(&pidL);
+        }
+        if (fabsf(tvR) > 80.0f && fabsf(vR) > 40.0f && (tvR * vR) < 0.0f) encMisR++;
+        else encMisR = 0;
+        if (encMisR >= 70)
+        {
+            encMisR = 0;
+            encSgnR = (int8_t)(-encSgnR);
+            vR = -vR; vRf = -vRf;
+            PID_Reset(&pidR);
         }
 
         /* 5. 速度环：待机（N）直接停，避免编码器噪声让电机抖 */
