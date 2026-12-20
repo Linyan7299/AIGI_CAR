@@ -42,6 +42,7 @@ static uint8_t  was_idle = 1;               /* 上一拍是否待机 */
 static uint8_t  straight_active = 0;
 static float    straight_yaw = 0.0f;
 static float    straight_dis = 0.0f;      /* 已走距离 mm */
+static float    straight_dL = 0.0f, straight_dR = 0.0f;  /* 左右轮累计里程 mm */
 static float    straight_spd = 250.0f;
 static uint32_t straight_ms = 0;
 #define STRAIGHT_KP 2.2f
@@ -172,6 +173,7 @@ int main(void)
             straight_active = 1;
             straight_yaw = yaw;
             straight_dis = 0.0f;
+            straight_dL = 0.0f; straight_dR = 0.0f;
             straight_spd = (g_straight_speed > 80) ? (float)g_straight_speed : 250.0f;
             straight_ms = now;
         }
@@ -238,9 +240,11 @@ int main(void)
             }
             else
             {
-                u = Clamp_F(STRAIGHT_KP * e, -120.0f, 120.0f);
+                /* 左右轮累计里程差闭环：谁跑多了就减速，天然不依赖 yaw 符号 */
+                u = Clamp_F(1.0f * (straight_dL - straight_dR), -120.0f, 120.0f);
                 tvL = straight_spd - u;
                 tvR = straight_spd + u;
+                (void)e;
             }
         }
         else if (spin_active)
@@ -298,7 +302,12 @@ int main(void)
         }
 
         /* 6. 里程推算 */
-        if (straight_active) { straight_dis += (vL + vR) * 0.5f * dt; }
+        if (straight_active)
+        {
+            straight_dL += vL * dt;
+            straight_dR += vR * dt;
+            straight_dis = (straight_dL + straight_dR) * 0.5f;
+        }
         pos_x += (vL + vR) * 0.5f * cosf(yaw * DEG2RAD) * dt;
         pos_y += (vL + vR) * 0.5f * sinf(yaw * DEG2RAD) * dt;
 
