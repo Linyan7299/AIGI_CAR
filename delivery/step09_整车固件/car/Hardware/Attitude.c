@@ -24,6 +24,9 @@
 #define DT_MIN       0.001f          /* 最小积分步长 1ms */
 #define DT_MAX       0.05f           /* 最大积分步长 50ms */
 
+/* MPU 装板方向导致陀螺 Z 符号与车体左转(CCW)相反，统一取反。
+   实测：左转时 OLED YAW 应增大。若方向反了就把这里改 1.0f */
+#define YAW_SIGN (-1.0f)
 static float Roll = 0.0f, Pitch = 0.0f, Yaw = 0.0f;
 static float BiasX = 0.0f, BiasY = 0.0f, BiasZ = 0.0f;
 static float AccNorm = 1.0f;
@@ -106,7 +109,7 @@ void Attitude_Update(float dt)
 	Pitch = ALPHA * (Pitch + GyRate * dt) + (1.0f - ALPHA) * PitchAcc;
 
 	/* 6. yaw 只能积分（会漂，这是原理限制） */
-	Yaw += GzRate * dt;
+	Yaw += YAW_SIGN * GzRate * dt;
 	while (Yaw >  180.0f) { Yaw -= 360.0f; }
 	while (Yaw < -180.0f) { Yaw += 360.0f; }
 }

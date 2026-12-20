@@ -39,14 +39,14 @@ class GroundStation(tk.Tk):
         self._fx = None
         self._fy = None
         self.target = None
-        self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
+        self.pose = {"x": 3000.0, "y": 3000.0, "yaw": 0.0, "v": 0.0}
         self.scale = 0.2
         self.off_x = 0.0
         self.off_y = 0.0
         self._frame_count = 0
         self._fps = 0.0
         self._fps_t0 = time.time()
-        self._state = {"x": 0, "y": 0, "yaw": 0, "v": 0}
+        self._state = {"x": 3000, "y": 3000, "yaw": 0, "v": 0}
 
         self.keys = set()
         self._drive_job = None
@@ -365,7 +365,7 @@ class GroundStation(tk.Tk):
         self._last_trail = None
         self._fx = None
         self._fy = None
-        self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
+        self.pose = {"x": 3000.0, "y": 3000.0, "yaw": 0.0, "v": 0.0}
         self._fx = None
         self._fy = None
         self._state = dict(self.pose)

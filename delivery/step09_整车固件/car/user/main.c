@@ -24,7 +24,7 @@
 #define STOP_ON_BOOT   1            /* 1 = 上电初始停车，等指令；0 = 立即按上次目标 */
 
 static PID  pidL, pidR;
-static float pos_x = 0.0f, pos_y = 0.0f;
+static float pos_x = 3000.0f, pos_y = 3000.0f;   /* 场地中心 */
 static float vL = 0.0f, vR = 0.0f;
 static float vLf = 0.0f, vRf = 0.0f;   /* 滤波后的轮速 */
 static uint32_t last_ms = 0;

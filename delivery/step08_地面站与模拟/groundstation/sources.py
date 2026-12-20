@@ -17,8 +17,8 @@ class SimSource:
 
     def __init__(self):
         self.q = queue.Queue()
-        self.x = 500.0
-        self.y = 500.0
+        self.x = 3000.0
+        self.y = 3000.0
         self.yaw = 0.0
         self.v = 0.0
         self.target = None
