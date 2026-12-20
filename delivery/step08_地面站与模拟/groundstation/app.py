@@ -421,6 +421,7 @@ class GroundStation(tk.Tk):
     def _straight(self, dist=5000, speed=250):
         if not self.source:
             return
+        self._halt_drive()
         try:
             self.source.send_straight(dist, speed)
             self._log("5m 直线测试：%dmm @%dmm/s" % (dist, speed))
@@ -430,6 +431,7 @@ class GroundStation(tk.Tk):
     def _spin(self, deg):
         if not self.source:
             return
+        self._halt_drive()
         try:
             self.source.send_spin(deg)
             self._log("特技：原地转 %+d°" % deg)
@@ -445,6 +447,14 @@ class GroundStation(tk.Tk):
             pass
 
     # ---------------- 交互 ----------------
+    def _halt_drive(self):
+        """清掉锁存的 W/A/D 和 50ms 发送循环，让直线/转圈/导航能接管。"""
+        self.keys.clear()
+        self._rawdown.clear()
+        if self._drive_job is not None:
+            self.after_cancel(self._drive_job)
+            self._drive_job = None
+
     def _on_click(self, event):
         self.focus_force()
         if not self.source:
@@ -452,17 +462,14 @@ class GroundStation(tk.Tk):
         x_mm, y_mm = self._to_world(event.x, event.y)
         if not (0 <= x_mm <= WORLD_MM and 0 <= y_mm <= WORLD_MM):
             return
+        self._halt_drive()
         self.target = (x_mm, y_mm)
         self.source.send_target(x_mm, y_mm)
         self._log(f"下发目标 ({x_mm:.0f}, {y_mm:.0f}) mm")
         self._redraw()
 
     def _estop(self):
-        self.keys.clear()
-        self._rawdown.clear()
-        if self._drive_job is not None:
-            self.after_cancel(self._drive_job)
-            self._drive_job = None
+        self._halt_drive()
         if self.source:
             self.source.emergency_stop()
         self.target = None

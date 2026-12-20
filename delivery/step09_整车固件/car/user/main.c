@@ -208,9 +208,20 @@ int main(void)
         if (g_manual_beat != last_beat)
         {
             last_beat = g_manual_beat;
-            manual_active = 1;
-            straight_active = 0;       /* 手按 W/A/D 接管 */
-            Nav_Stop();
+            if (g_manual_vl == 0 && g_manual_vr == 0)
+            {
+                /* DRIVE(0,0) = 松手/停手动 */
+                manual_active = 0;
+                Motor_Stop();
+                PID_Reset(&pidL);
+                PID_Reset(&pidR);
+            }
+            else
+            {
+                manual_active = 1;
+                straight_active = 0;   /* 手按 W/A/D 接管 */
+                Nav_Stop();
+            }
         }
 
         /* 4. 导航 → 目标轮速 */

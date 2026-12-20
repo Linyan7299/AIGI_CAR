@@ -159,14 +159,18 @@ function bind(id, name) {
 
 bind('up', 'up'); bind('left', 'left'); bind('right', 'right');
 
-document.getElementById('spinL').onclick = () => fetch('/spin?deg=360');
-document.getElementById('spinR').onclick = () => fetch('/spin?deg=-360');
-document.getElementById('straight').onclick = () => fetch('/straight?dist=5000&speed=250');
+function haltMotion() {
+  stop();
+  if (tiltOn) stopTilt();
+}
+document.getElementById('spinL').onclick = () => { haltMotion(); fetch('/spin?deg=360'); };
+document.getElementById('spinR').onclick = () => { haltMotion(); fetch('/spin?deg=-360'); };
+document.getElementById('straight').onclick = () => { haltMotion(); fetch('/straight?dist=5000&speed=250'); };
 document.getElementById('speed').oninput = e => {
   V = parseInt(e.target.value, 10);
   document.getElementById('speedval').textContent = V + ' mm/s';
 };
-document.getElementById('estop').onclick = () => { stop(); fetch('/stop'); };
+document.getElementById('estop').onclick = () => { stop(); if (tiltOn) stopTilt(); fetch('/stop'); };
 
 setInterval(() => {
   fetch('/status').then(r => r.json()).then(st => {
