@@ -134,7 +134,14 @@ int main(void)
         {
             float yaw0 = Attitude_GetYaw();
             Attitude_Update(dt);
-            if (was_idle) { Attitude_SetYaw(yaw0); }   /* 静止不积分 yaw */
+            if (was_idle)
+            {
+                /* 待机：只丢弃 <2°/s 的小漂移，手转车仍能反映到 yaw 上 */
+                float dy = Attitude_GetYaw() - yaw0;
+                while (dy >  180.0f) dy -= 360.0f;
+                while (dy < -180.0f) dy += 360.0f;
+                if (fabsf(dy) < 0.02f) { Attitude_SetYaw(yaw0); }
+            }
             yaw = Attitude_GetYaw();
         }
         else
