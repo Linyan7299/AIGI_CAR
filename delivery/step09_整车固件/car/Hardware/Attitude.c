@@ -24,9 +24,10 @@
 #define DT_MIN       0.001f          /* 最小积分步长 1ms */
 #define DT_MAX       0.05f           /* 最大积分步长 50ms */
 
-/* MPU 装板方向导致陀螺 Z 符号与车体左转(CCW)相反，统一取反。
-   实测：左转时 OLED YAW 应增大。若方向反了就把这里改 1.0f */
-#define YAW_SIGN (-1.0f)
+/* yaw 角速度不用单一 Z 轴，而是陀螺向量在重力方向上的投影：
+   用加速度计（含 pitch/roll）确定“竖直轴”，三个陀螺轴一起参与。
+   这样 MPU 平放、倒扣、斜装都能得到正确转向符号。 */
+#define YAW_SIGN (1.0f)
 static float Roll = 0.0f, Pitch = 0.0f, Yaw = 0.0f;
 static float BiasX = 0.0f, BiasY = 0.0f, BiasZ = 0.0f;
 static float AccNorm = 1.0f;
@@ -108,8 +109,21 @@ void Attitude_Update(float dt)
 	Roll  = ALPHA * (Roll  + GxRate * dt) + (1.0f - ALPHA) * RollAcc;
 	Pitch = ALPHA * (Pitch + GyRate * dt) + (1.0f - ALPHA) * PitchAcc;
 
-	/* 6. yaw 只能积分（会漂，这是原理限制） */
-	Yaw += YAW_SIGN * GzRate * dt;
+	/* 6. yaw：把三轴角速度投影到重力方向（用 accelerometer 求竖直轴）
+	 *    平放时 ghat≈(0,0,1) -> 退化为 GzRate；倒扣时自动反向 */
+	{
+		float gmag = sqrtf(AxF * AxF + AyF * AyF + AzF * AzF);
+		float yaw_rate;
+		if (gmag > 0.2f * MPU6050_ACCEL_LSB_PER_G)
+		{
+			yaw_rate = (GxRate * AxF + GyRate * AyF + GzRate * AzF) / gmag;
+		}
+		else
+		{
+			yaw_rate = GzRate;   /* 加速度异常时退回单轴 */
+		}
+		Yaw += YAW_SIGN * yaw_rate * dt;
+	}
 	while (Yaw >  180.0f) { Yaw -= 360.0f; }
 	while (Yaw < -180.0f) { Yaw += 360.0f; }
 }
