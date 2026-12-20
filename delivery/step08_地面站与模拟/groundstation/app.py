@@ -49,6 +49,7 @@ class GroundStation(tk.Tk):
         self._state = {"x": 3000, "y": 3000, "yaw": 0, "v": 0}
 
         self.keys = set()
+        self._rawdown = set()
         self._drive_job = None
         self._build_ui()
         self._start_sim()
@@ -164,13 +165,13 @@ class GroundStation(tk.Tk):
         tip.pack(fill="x", pady=(12, 0))
         tk.Label(tip, text="键盘遥控", bg=PANEL, fg=ACCENT,
                  font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
-        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转", bg=PANEL, fg=INK,
+        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转（按一下走，再按一下停）", bg=PANEL, fg=INK,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
         tk.Label(tip, text="（方向键同样可用）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
         tk.Label(tip, text="J 原地左转 360°   K 原地右转 360°", bg=PANEL, fg=GREEN,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12, pady=(4, 0))
-        tk.Label(tip, text="空格 = 急停   松开方向键自动刹车", bg=PANEL, fg=MUTED,
+        tk.Label(tip, text="空格 = 急停   方向键按一下开始/再按一下停", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12, pady=(0, 8))
 
         tk.Label(tip, text="速度", bg=PANEL, fg=ACCENT,
@@ -186,7 +187,7 @@ class GroundStation(tk.Tk):
         # D-PAD：鼠标按住驱动，不依赖键盘焦点
         dp = tk.Frame(tip, bg=PANEL)
         dp.pack(fill="x", padx=12, pady=(0, 8))
-        tk.Label(dp, text="屏幕按钮（鼠标按住）", bg=PANEL, fg=MUTED,
+        tk.Label(dp, text="屏幕按钮（点一下开始，再点一下停）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).grid(row=0, column=0, columnspan=3, sticky="w")
         for r, c, text, name in ((1, 1, "W", "up"), (2, 0, "A", "left"),
                                  (2, 2, "D", "right")):
@@ -194,8 +195,6 @@ class GroundStation(tk.Tk):
                           font=("Microsoft YaHei", 11, "bold"))
             b.grid(row=r, column=c, padx=2, pady=2)
             b.bind("<ButtonPress-1>", lambda e, n=name: self._key(n, True))
-            b.bind("<ButtonRelease-1>", lambda e, n=name: self._key(n, False))
-            b.bind("<Leave>", lambda e, n=name: self._key(n, False))
         tk.Button(dp, text="J 原地左转", bg="#dbe7ff", relief="flat",
                   font=("Microsoft YaHei", 9),
                   command=lambda: self._spin(360)).grid(row=1, column=2, padx=2, pady=2)
@@ -384,18 +383,24 @@ class GroundStation(tk.Tk):
     def _key(self, name, down):
         names = {"up": "前进", "down": "后退", "left": "左转", "right": "右转"}
         if down:
-            if name not in self.keys:
-                self._log("按下 " + names.get(name, name))
-            self.keys.add(name)
+            if name in self._rawdown:
+                return                      # 按住时系统自动重复，忽略
+            self._rawdown.add(name)
+            if name in self.keys:
+                self.keys.discard(name)
+                self._log("停止 " + names.get(name, name))
+            else:
+                self.keys.add(name)
+                self._log("开始 " + names.get(name, name))
+            if self.keys and self._drive_job is None:
+                self._drive_tick()
+            elif not self.keys and self._drive_job is not None:
+                self.after_cancel(self._drive_job)
+                self._drive_job = None
+                self._send_drive(0, 0)
+                self._log("停")
         else:
-            self.keys.discard(name)
-        if self.keys and self._drive_job is None:
-            self._drive_tick()
-        elif not self.keys and self._drive_job is not None:
-            self.after_cancel(self._drive_job)
-            self._drive_job = None
-            self._send_drive(0, 0)
-            self._log("松开 → 停")
+            self._rawdown.discard(name)
 
     def _drive_tick(self):
         v = 0.0
@@ -453,6 +458,11 @@ class GroundStation(tk.Tk):
         self._redraw()
 
     def _estop(self):
+        self.keys.clear()
+        self._rawdown.clear()
+        if self._drive_job is not None:
+            self.after_cancel(self._drive_job)
+            self._drive_job = None
         if self.source:
             self.source.emergency_stop()
         self.target = None

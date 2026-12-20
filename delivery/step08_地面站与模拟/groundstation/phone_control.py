@@ -142,13 +142,19 @@ function stop() {
   send(0, 0);
 }
 
+let lastPress = 0;
+function toggleKey(name) {
+  if (keys.has(name)) { keys.delete(name); if (!keys.size) stop(); }
+  else { keys.add(name); start(); }
+}
 function bind(id, name) {
   const el = document.getElementById(id);
-  el.addEventListener('touchstart', e => { e.preventDefault(); keys.add(name); start(); });
-  el.addEventListener('touchend', e => { e.preventDefault(); keys.delete(name); if (!keys.size) stop(); });
-  el.addEventListener('mousedown', () => { keys.add(name); start(); });
-  el.addEventListener('mouseup', () => { keys.delete(name); if (!keys.size) stop(); });
-  el.addEventListener('mouseleave', () => { keys.delete(name); if (!keys.size) stop(); });
+  el.addEventListener('touchstart', e => { e.preventDefault(); lastPress = Date.now(); toggleKey(name); });
+  el.addEventListener('mousedown', e => {
+    e.preventDefault();
+    if (Date.now() - lastPress < 600) return;   // 触摸后浏览器补发的鼠标事件，忽略
+    toggleKey(name);
+  });
 }
 
 bind('up', 'up'); bind('left', 'left'); bind('right', 'right');
@@ -302,15 +308,10 @@ document.getElementById('calvec').onclick = () => {
 window.addEventListener('keydown', e => {
   const m = {w:'up', a:'left', d:'right'};
   const k = m[e.key.toLowerCase()];
-  if (k) { keys.add(k); start(); }
+  if (k && !e.repeat) toggleKey(k);
   if (e.key === 'j') fetch('/spin?deg=360');
   if (e.key === 'k') fetch('/spin?deg=-360');
-  if (e.key === ' ') fetch('/stop');
-});
-window.addEventListener('keyup', e => {
-  const m = {w:'up', a:'left', d:'right'};
-  const k = m[e.key.toLowerCase()];
-  if (k) { keys.delete(k); if (!keys.size) stop(); }
+  if (e.key === ' ') { stop(); fetch('/stop'); }
 });
 </script>
 </body></html>
