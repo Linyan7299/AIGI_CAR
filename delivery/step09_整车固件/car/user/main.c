@@ -31,7 +31,6 @@ static uint32_t last_ms = 0;
 static uint16_t tele_tick = 0, oled_tick = 0;
 static uint8_t  manual_active = 0;
 static uint16_t last_beat = 0;
-static uint32_t last_manual_ms = 0;
 static uint8_t  spin_active = 0;
 static float    spin_remain = 0.0f;
 static float    spin_last_yaw = 0.0f;
@@ -209,17 +208,9 @@ int main(void)
         if (g_manual_beat != last_beat)
         {
             last_beat = g_manual_beat;
-            last_manual_ms = now;
             manual_active = 1;
             straight_active = 0;       /* 手按 W/A/D 接管 */
             Nav_Stop();
-        }
-        if (manual_active && (now - last_manual_ms > 400))
-        {
-            manual_active = 0;
-            Motor_Stop();
-            PID_Reset(&pidL);
-            PID_Reset(&pidR);
         }
 
         /* 4. 导航 → 目标轮速 */
