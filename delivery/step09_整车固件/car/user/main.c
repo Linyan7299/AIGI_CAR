@@ -83,8 +83,8 @@ int main(void)
     Delay_ms(300);
     (void)Encoder_GetLeft();
     (void)Encoder_GetRight();
-    Motor_SetLeft(35);
-    Motor_SetRight(35);
+    Motor_SetLeft(60);
+    Motor_SetRight(60);
     Delay_ms(350);
     cntL = Encoder_GetLeft();
     cntR = Encoder_GetRight();
