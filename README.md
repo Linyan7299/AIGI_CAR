@@ -19,6 +19,7 @@
 | Keil 整车固件 | `delivery/step11_最终版/car/gc.uvprojx` |
 | 已编译 hex | `delivery/step11_最终版/firmware.hex` |
 | 最终版说明 | `delivery/step11_最终版/README.md` |
+| 引脚核对与 ST-Link 接线 | `delivery/step11_最终版/引脚对应检查.md` |
 | 软件侧自检记录 | `delivery/step11_最终版/自检记录.md` |
 
 ### 已完成
@@ -54,7 +55,7 @@
 | 姿态 | MPU6050 | PB10/PB11 软件 I2C |
 | 显示 | 0.96 寸 OLED | PB8/PB9 软件 I2C |
 | 无线 | HC-05 | USART2 PA2/PA3，VCC 需 5V |
-| 下载 | ST-Link V2 | J1：3V3/GND/DIO/CLK |
+| 下载 | ST-Link V2 | J1：PA13 SWDIO / PA14 SWCLK / GND；电池供电时不接 3V3，BOOT0 保持低 |
 
 ## 编译与烧录
 
@@ -63,6 +64,7 @@
 3. 工程已配置 ST-Link / SW 调试和 High-density Flash loader。
 4. F7 编译，F8 下载；也可以直接使用 `delivery/step11_最终版/firmware.hex`。
 5. 如果 ST-Link 连接失败，检查驱动、SWD 接线和目标板供电。
+6. ST-Link 的 J1 具体接法、BOOT0 电平以及旧接线图的供电/波特率差异，见 `delivery/step11_最终版/引脚对应检查.md`。
 
 ## 串口
 
