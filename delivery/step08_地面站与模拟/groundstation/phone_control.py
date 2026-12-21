@@ -142,25 +142,41 @@ function stop() {
   send(0, 0);
 }
 
+let lastPress = 0;
+function toggleKey(name) {
+  if (name === 'left' || name === 'right') {
+    const other = name === 'left' ? 'right' : 'left';
+    if (keys.has(name)) { keys.delete(name); if (!keys.size) stop(); }
+    else { keys.delete(other); keys.add(name); start(); }
+    return;
+  }
+  if (keys.has(name)) { keys.delete(name); if (!keys.size) stop(); }
+  else { keys.add(name); start(); }
+}
 function bind(id, name) {
   const el = document.getElementById(id);
-  el.addEventListener('touchstart', e => { e.preventDefault(); keys.add(name); start(); });
-  el.addEventListener('touchend', e => { e.preventDefault(); keys.delete(name); if (!keys.size) stop(); });
-  el.addEventListener('mousedown', () => { keys.add(name); start(); });
-  el.addEventListener('mouseup', () => { keys.delete(name); if (!keys.size) stop(); });
-  el.addEventListener('mouseleave', () => { keys.delete(name); if (!keys.size) stop(); });
+  el.addEventListener('touchstart', e => { e.preventDefault(); lastPress = Date.now(); toggleKey(name); });
+  el.addEventListener('mousedown', e => {
+    e.preventDefault();
+    if (Date.now() - lastPress < 600) return;   // 触摸后浏览器补发的鼠标事件，忽略
+    toggleKey(name);
+  });
 }
 
 bind('up', 'up'); bind('left', 'left'); bind('right', 'right');
 
-document.getElementById('spinL').onclick = () => fetch('/spin?deg=360');
-document.getElementById('spinR').onclick = () => fetch('/spin?deg=-360');
-document.getElementById('straight').onclick = () => fetch('/straight?dist=5000&speed=250');
+function haltMotion() {
+  stop();
+  if (tiltOn) stopTilt();
+}
+document.getElementById('spinL').onclick = () => { haltMotion(); fetch('/spin?deg=360'); };
+document.getElementById('spinR').onclick = () => { haltMotion(); fetch('/spin?deg=-360'); };
+document.getElementById('straight').onclick = () => { haltMotion(); fetch('/straight?dist=5000&speed=250'); };
 document.getElementById('speed').oninput = e => {
   V = parseInt(e.target.value, 10);
   document.getElementById('speedval').textContent = V + ' mm/s';
 };
-document.getElementById('estop').onclick = () => { stop(); fetch('/stop'); };
+document.getElementById('estop').onclick = () => { stop(); if (tiltOn) stopTilt(); fetch('/stop'); };
 
 setInterval(() => {
   fetch('/status').then(r => r.json()).then(st => {
@@ -302,16 +318,12 @@ document.getElementById('calvec').onclick = () => {
 window.addEventListener('keydown', e => {
   const m = {w:'up', a:'left', d:'right'};
   const k = m[e.key.toLowerCase()];
-  if (k) { keys.add(k); start(); }
+  if (k && !e.repeat) toggleKey(k);
   if (e.key === 'j') fetch('/spin?deg=360');
   if (e.key === 'k') fetch('/spin?deg=-360');
-  if (e.key === ' ') fetch('/stop');
+  if (e.key === ' ') { stop(); fetch('/stop'); }
 });
-window.addEventListener('keyup', e => {
-  const m = {w:'up', a:'left', d:'right'};
-  const k = m[e.key.toLowerCase()];
-  if (k) { keys.delete(k); if (!keys.size) stop(); }
-});
+
 </script>
 </body></html>
 """

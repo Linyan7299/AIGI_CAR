@@ -1,7 +1,8 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """AEAI 小车地面站 v1 —— tkinter 实时轨迹 / 遥测 / 点击到点。"""
 import csv
 import math
+import os
 import queue
 import time
 import tkinter as tk
@@ -20,7 +21,7 @@ BLUE = "#1565c0"
 GRID = "#dbe2ec"
 GRID_MAJOR = "#b9c4d4"
 
-WORLD_MM = 3000.0          # 场地 3m × 3m
+WORLD_MM = 6000.0          # 场地 6m × 6m（要能装下 5m 直线测试）
 CANVAS_PAD = 46
 
 
@@ -36,17 +37,21 @@ class GroundStation(tk.Tk):
         self.poses = queue.Queue()
         self.trail = []
         self._last_trail = None
+        self._fx = None
+        self._fy = None
         self.target = None
-        self.pose = {"x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0}
+        self.pose = {"x": 3000.0, "y": 3000.0, "yaw": 0.0, "v": 0.0}
         self.scale = 0.2
         self.off_x = 0.0
         self.off_y = 0.0
         self._frame_count = 0
         self._fps = 0.0
         self._fps_t0 = time.time()
-        self._state = {"x": 0, "y": 0, "yaw": 0, "v": 0}
+        self._state = {"x": 3000, "y": 3000, "yaw": 0, "v": 0}
 
         self.keys = set()
+        self._rawdown = set()
+        self._rawtime = {}
         self._drive_job = None
         self._build_ui()
         self._start_sim()
@@ -62,6 +67,8 @@ class GroundStation(tk.Tk):
         self.bind_all("<KeyPress-J>", lambda e: self._spin(360))
         self.bind_all("<KeyPress-k>", lambda e: self._spin(-360))
         self.bind_all("<KeyPress-K>", lambda e: self._spin(-360))
+        self.bind_all("<KeyPress-g>", lambda e: self._straight())
+        self.bind_all("<KeyPress-G>", lambda e: self._straight())
         self.bind_all("<KeyPress-space>", lambda e: self._estop())
         self.after(40, self._tick)
 
@@ -116,6 +123,7 @@ class GroundStation(tk.Tk):
         self.port.pack(side="left")
         self.baud = ttk.Combobox(row2, width=7, state="readonly",
                                  values=["9600", "115200"])
+        self.port.set(self._default_port())
         self.baud.set("9600")
         self.baud.pack(side="left", padx=(4, 0))
         tk.Button(row2, text="刷新", command=self._refresh_ports, relief="flat",
@@ -155,18 +163,20 @@ class GroundStation(tk.Tk):
                   font=("Microsoft YaHei", 9)).pack(side="left", padx=6)
         tk.Button(ops, text="导出", command=self._export, relief="flat", bg="#e7ecf5",
                   font=("Microsoft YaHei", 9)).pack(side="left")
+        tk.Button(ops, text="5m 直线", command=self._straight, relief="flat", bg="#4ade80",
+                  font=("Microsoft YaHei", 9, "bold")).pack(side="left", padx=(6, 0))
 
         tip = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
         tip.pack(fill="x", pady=(12, 0))
         tk.Label(tip, text="键盘遥控", bg=PANEL, fg=ACCENT,
                  font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
-        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转", bg=PANEL, fg=INK,
+        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转（点一下开始，再点一下停）", bg=PANEL, fg=INK,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
-        tk.Label(tip, text="（方向键同样可用）", bg=PANEL, fg=MUTED,
+        tk.Label(tip, text="（方向键同样可用；A/D 互斥，按左就左转，按右就右转）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
-        tk.Label(tip, text="J 原地左转 360°   K 原地右转 360°", bg=PANEL, fg=GREEN,
+        tk.Label(tip, text="J 原地左转 360°   K 原地右转 360°   G = 5m 直线", bg=PANEL, fg=GREEN,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12, pady=(4, 0))
-        tk.Label(tip, text="空格 = 急停   松开方向键自动刹车", bg=PANEL, fg=MUTED,
+        tk.Label(tip, text="空格 = 急停   方向键按一下开始/再按一下停", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12, pady=(0, 8))
 
         tk.Label(tip, text="速度", bg=PANEL, fg=ACCENT,
@@ -182,7 +192,7 @@ class GroundStation(tk.Tk):
         # D-PAD：鼠标按住驱动，不依赖键盘焦点
         dp = tk.Frame(tip, bg=PANEL)
         dp.pack(fill="x", padx=12, pady=(0, 8))
-        tk.Label(dp, text="屏幕按钮（鼠标按住）", bg=PANEL, fg=MUTED,
+        tk.Label(dp, text="屏幕按钮（点一下开始，再点一下停）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).grid(row=0, column=0, columnspan=3, sticky="w")
         for r, c, text, name in ((1, 1, "W", "up"), (2, 0, "A", "left"),
                                  (2, 2, "D", "right")):
@@ -191,7 +201,6 @@ class GroundStation(tk.Tk):
             b.grid(row=r, column=c, padx=2, pady=2)
             b.bind("<ButtonPress-1>", lambda e, n=name: self._key(n, True))
             b.bind("<ButtonRelease-1>", lambda e, n=name: self._key(n, False))
-            b.bind("<Leave>", lambda e, n=name: self._key(n, False))
         tk.Button(dp, text="J 原地左转", bg="#dbe7ff", relief="flat",
                   font=("Microsoft YaHei", 9),
                   command=lambda: self._spin(360)).grid(row=1, column=2, padx=2, pady=2)
@@ -289,20 +298,43 @@ class GroundStation(tk.Tk):
                     return 3
                 return 2
 
-            items = [p.device for p in sorted(ports, key=score)]
+            items = [p.device for p in sorted(ports, key=score)
+                     if "000000000000" not in (p.hwid or "")]
             return items or ["（无）"]
         except Exception:
             return ["（无）"]
 
+    def _default_port(self):
+        ports = self._ports()
+        want = ""
+        try:
+            cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "port.txt")
+            with open(cfg, encoding="utf-8") as f:
+                want = f.read().strip()
+        except Exception:
+            pass
+        if want in ports:
+            return want
+        return ports[0] if ports else ""
+
     def _refresh_ports(self):
-        self.port["values"] = self._ports()
-        self._log("已刷新串口列表")
+        vals = self._ports()
+        self.port["values"] = vals
+        if self.port.get() not in vals:
+            self.port.set(self._default_port())
+        self._log("已刷新端口列表")
 
     def _on_mode(self):
         if self.mode.get() == "serial":
             self.port.configure(state="readonly")
         else:
             self.port.configure(state="disabled")
+        if self.source is not None:
+            is_sim = isinstance(self.source, sources.SimSource)
+            if (self.mode.get() == "serial" and is_sim) or (self.mode.get() == "sim" and not is_sim):
+                self._stop_source()
+                self.btn_conn.configure(text="连接", bg=ACCENT)
+                self._log("已切换模式，之前的连接已断开")
 
     def _start_sim(self):
         self._stop_source()
@@ -331,7 +363,7 @@ class GroundStation(tk.Tk):
         if getattr(self, "_connecting", False):
             return
 
-        cands = [self.port.get()] + [p for p in self._ports() if p != self.port.get()]
+        cands = [self.port.get()]
         cands = [p for p in cands if p and not p.startswith("（")]
         if not cands:
             messagebox.showwarning("串口", "没有可用串口")
@@ -356,6 +388,15 @@ class GroundStation(tk.Tk):
         self.after(0, self._conn_fail, errs)
 
     def _conn_ok(self, port, baud, src):
+        # 新连接：清掉旧轨迹，避免模拟/上次的轨迹连到真车位置上
+        self.trail.clear()
+        self._last_trail = None
+        self._fx = None
+        self._fy = None
+        self.pose = {"x": 3000.0, "y": 3000.0, "yaw": 0.0, "v": 0.0}
+        self._fx = None
+        self._fy = None
+        self._state = dict(self.pose)
         self.focus_set()
         self._connecting = False
         self.source = src
@@ -369,20 +410,35 @@ class GroundStation(tk.Tk):
 
     # ---------------- 键盘遥控 ----------------
     def _key(self, name, down):
+        """W/A/D 必须一直按住才走，松开立即停；A/D 互斥，按住 A 左转、按住 D 右转。"""
         names = {"up": "前进", "down": "后退", "left": "左转", "right": "右转"}
         if down:
-            if name not in self.keys:
-                self._log("按下 " + names.get(name, name))
+            now = time.time()
+            last = self._rawtime.get(name, 0.0)
+            if name in self._rawdown and (now - last) < 2.0:
+                self._rawtime[name] = now   # 按住时系统自动重复，忽略
+                return
+            self._rawdown.add(name)
+            self._rawtime[name] = now
+            if name in ("left", "right"):
+                other = "right" if name == "left" else "left"
+                self.keys.discard(other)   # 左右互斥
             self.keys.add(name)
+            self._log("按住 " + names.get(name, name))
+            if self._drive_job is None:
+                self._drive_tick()
         else:
-            self.keys.discard(name)
-        if self.keys and self._drive_job is None:
-            self._drive_tick()
-        elif not self.keys and self._drive_job is not None:
-            self.after_cancel(self._drive_job)
-            self._drive_job = None
-            self._send_drive(0, 0)
-            self._log("松开 → 停")
+            self._rawdown.discard(name)
+            self._rawtime.pop(name, None)
+            if name in self.keys:
+                self.keys.discard(name)
+                self._log("松开 " + names.get(name, name))
+            if not self.keys:
+                if self._drive_job is not None:
+                    self.after_cancel(self._drive_job)
+                    self._drive_job = None
+                self._send_drive(0, 0)
+                self._log("停")
 
     def _drive_tick(self):
         v = 0.0
@@ -400,9 +456,20 @@ class GroundStation(tk.Tk):
         self.speed_label.configure(text="%d mm/s" % int(float(val)))
 
 
+    def _straight(self, dist=5000, speed=250):
+        if not self.source:
+            return
+        self._halt_drive()
+        try:
+            self.source.send_straight(dist, speed)
+            self._log("5m 直线测试：%dmm @%dmm/s" % (dist, speed))
+        except Exception as exc:
+            self._log("直线测试发送失败：%s" % exc)
+
     def _spin(self, deg):
         if not self.source:
             return
+        self._halt_drive()
         try:
             self.source.send_spin(deg)
             self._log("特技：原地转 %+d°" % deg)
@@ -418,6 +485,14 @@ class GroundStation(tk.Tk):
             pass
 
     # ---------------- 交互 ----------------
+    def _halt_drive(self):
+        """清掉锁存的 W/A/D 和 50ms 发送循环，让直线/转圈/导航能接管。"""
+        self.keys.clear()
+        self._rawdown.clear()
+        if self._drive_job is not None:
+            self.after_cancel(self._drive_job)
+            self._drive_job = None
+
     def _on_click(self, event):
         self.focus_force()
         if not self.source:
@@ -425,12 +500,14 @@ class GroundStation(tk.Tk):
         x_mm, y_mm = self._to_world(event.x, event.y)
         if not (0 <= x_mm <= WORLD_MM and 0 <= y_mm <= WORLD_MM):
             return
+        self._halt_drive()
         self.target = (x_mm, y_mm)
         self.source.send_target(x_mm, y_mm)
         self._log(f"下发目标 ({x_mm:.0f}, {y_mm:.0f}) mm")
         self._redraw()
 
     def _estop(self):
+        self._halt_drive()
         if self.source:
             self.source.emergency_stop()
         self.target = None
@@ -528,10 +605,17 @@ class GroundStation(tk.Tk):
                 if "led" in p:
                     self._log("LED 确认 %d%%" % p["led"])
                     continue
+                # 位置平滑，去里程毛刺
+                if self._fx is None:
+                    self._fx, self._fy = p["x"], p["y"]
+                else:
+                    self._fx += 0.35 * (p["x"] - self._fx)
+                    self._fy += 0.35 * (p["y"] - self._fy)
+                p = {"x": self._fx, "y": self._fy, "yaw": p["yaw"], "v": p["v"]}
                 self.pose = p
                 self._state = {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "v": p["v"]}
                 if (self._last_trail is None or
-                        math.hypot(p["x"] - self._last_trail[0], p["y"] - self._last_trail[1]) > 3.0):
+                        math.hypot(p["x"] - self._last_trail[0], p["y"] - self._last_trail[1]) > 6.0):
                     self.trail.append((time.time(), p["x"], p["y"], p["yaw"]))
                     self._last_trail = (p["x"], p["y"])
                 if len(self.trail) > 6000:
@@ -547,9 +631,16 @@ class GroundStation(tk.Tk):
             self._fps = self._frame_count / (now - self._fps_t0)
             self._frame_count = 0
             self._fps_t0 = now
+            extra = ""
+            st = getattr(self.source, "status", None) if self.source else None
+            if st:
+                mn = {0: "待机", 1: "手动", 2: "直线", 3: "转圈", 4: "导航"}
+                extra = (" ｜ 小车 " + mn.get(st.get("mode"), "?") +
+                         " ｜ 收指令 " + str(st.get("rx", 0)) +
+                         " ｜ " + ("编码器已校准" if st.get("cal_ok") else "编码器未校准"))
             self.status.configure(
                 text=f"{self.source.name if self.source else '未连接'} ｜ 帧率 {self._fps:.0f} Hz ｜ "
-                     f"轨迹 {len(self.trail)} 点 ｜ 场地 3×3 m")
+                     f"轨迹 {len(self.trail)} 点 ｜ 场地 6×6 m" + extra)
         self.after(40, self._tick)
 
     def _update_labels(self):

@@ -11,6 +11,7 @@
 #define TYPE_STOP     0x03    /* 下行：急停 */
 #define TYPE_DRIVE    0x04    /* 下行：手动遥控 vl,vr(mm/s) */
 #define TYPE_SPIN     0x05    /* 下行：原地旋转 angle(deg) */
+#define TYPE_STRAIGHT 0x07    /* 下行：直线 dist(mm) @ speed(mm/s) */
 
 extern volatile uint8_t  g_target_ready;
 extern volatile uint8_t  g_stop_flag;

@@ -6,8 +6,10 @@ import random
 import threading
 import time
 
-from protocol import (FrameParser, TYPE_POSE, TYPE_LED, decode_pose, encode_drive,
-                     encode_led, encode_pivot, encode_spin, encode_stop, encode_target)
+from protocol import (FrameParser, TYPE_POSE, TYPE_LED, TYPE_STATUS,
+                     decode_pose, decode_status, encode_drive,
+                     encode_led, encode_pivot, encode_spin, encode_stop, encode_target,
+                     encode_straight)
 
 
 class SimSource:
@@ -17,8 +19,8 @@ class SimSource:
 
     def __init__(self):
         self.q = queue.Queue()
-        self.x = 500.0
-        self.y = 500.0
+        self.x = 3000.0
+        self.y = 3000.0
         self.yaw = 0.0
         self.v = 0.0
         self.target = None
@@ -31,26 +33,36 @@ class SimSource:
         self.straight_yaw = 0.0
         self._run = False
         self._th = None
+        self.status = None
+        self._rx = 0
 
     def start(self):
         self._run = True
+        self._straight_until = 0.0
         self._th = threading.Thread(target=self._loop, daemon=True)
         self._th.start()
 
     def stop(self):
         self._run = False
 
-    def send_target(self, x_mm, y_mm):
-        self.target = (float(x_mm), float(y_mm))
+    def _mark(self, mode):
+        self._rx += 1
+        self.status = {"mode": mode, "sgnL": 1, "sgnR": 1, "flags": 3,
+                       "rx": self._rx, "tvL": int(self.vl), "tvR": int(self.vr),
+                       "cal_ok": True, "imu_ok": True, "manual_hold": False}
 
-    def send_straight(self, dist_mm, speed_mms=250.0):
-        pass
+    def send_target(self, x_mm, y_mm):
+        if self.straight_remain > 0.5:
+            return                    # 走直线期间，鼠标点选的导航目标优先级更低
+        self.target = (float(x_mm), float(y_mm))
+        self._mark(4)
 
     def send_spin(self, deg):
         self.target = None
         self.vl = self.vr = 0.0
         self.pivot_remain = 0.0
         self.spin_remain = float(deg)
+        self._mark(3)
 
     def send_led(self, duty):
         pass
@@ -70,6 +82,7 @@ class SimSource:
         self.straight_remain = float(dist_mm)
         self.straight_speed = float(speed_mms)
         self.straight_yaw = self.yaw
+        self._mark(2)
 
     def send_drive(self, vl, vr):
         """手动遥控：给定左右轮线速度 mm/s。"""
@@ -79,6 +92,7 @@ class SimSource:
         self.spin_remain = 0.0
         self.pivot_remain = 0.0
         self.straight_remain = 0.0
+        self._mark(1 if (vl or vr) else 0)
 
     def emergency_stop(self):
         self.straight_remain = 0.0
@@ -87,11 +101,21 @@ class SimSource:
         self.vl = self.vr = 0.0
         self.spin_remain = 0.0
         self.pivot_remain = 0.0
+        self._mark(0)
 
     def _loop(self):
         dt = 0.02
         while self._run:
-            if self.target:
+            if abs(self.straight_remain) > 0.5:
+                self.yaw = self.straight_yaw
+                self.v = self.straight_speed
+                self.x += self.v * math.cos(math.radians(self.yaw)) * dt
+                self.y += self.v * math.sin(math.radians(self.yaw)) * dt
+                self.straight_remain -= self.v * dt
+                if self.straight_remain <= 0.0:
+                    self.straight_remain = 0.0
+                    self.v = 0.0
+            elif self.target:
                 dx = self.target[0] - self.x
                 dy = self.target[1] - self.y
                 dist = math.hypot(dx, dy)
@@ -106,15 +130,6 @@ class SimSource:
                     self.v = min(300.0, 60.0 + dist * 0.6) * max(0.15, 1 - abs(err) / 120)
                     self.x += self.v * math.cos(math.radians(self.yaw)) * dt
                     self.y += self.v * math.sin(math.radians(self.yaw)) * dt
-            elif abs(self.straight_remain) > 0.5:
-                self.yaw = self.straight_yaw
-                self.v = self.straight_speed
-                self.x += self.v * math.cos(math.radians(self.yaw)) * dt
-                self.y += self.v * math.sin(math.radians(self.yaw)) * dt
-                self.straight_remain -= self.v * dt
-                if self.straight_remain <= 0.0:
-                    self.straight_remain = 0.0
-                    self.v = 0.0
             elif abs(self.pivot_remain) > 0.5:
                 # 绕前端画弧：v = w*L，左右 = v -/+ w*d
                 w = max(-90.0, min(90.0, 3.0 * self.pivot_remain))
@@ -151,8 +166,8 @@ class SimSource:
             else:
                 self.v *= 0.9
 
-            self.x = max(0, min(3000, self.x + random.uniform(-0.15, 0.15)))
-            self.y = max(0, min(3000, self.y + random.uniform(-0.15, 0.15)))
+            self.x = max(0, min(6000, self.x + random.uniform(-0.1, 0.1)))
+            self.y = max(0, min(6000, self.y + random.uniform(-0.1, 0.1)))
 
             self.q.put({"x": self.x, "y": self.y, "yaw": self.yaw, "v": self.v})
             time.sleep(dt)
@@ -170,6 +185,8 @@ class SerialSource:
         self.parser = FrameParser()
         self.txq = queue.Queue()
         self._run = True
+        self._straight_until = 0.0
+        self.status = None
         self._th = threading.Thread(target=self._loop, daemon=True)
         self._th.start()
         self._tw = threading.Thread(target=self._writer, daemon=True)
@@ -208,6 +225,11 @@ class SerialSource:
                     self.q.put(decode_pose(payload))
                 elif ftype == TYPE_LED and len(payload) == 1:
                     self.q.put({"led": payload[0]})
+                elif ftype == TYPE_STATUS and len(payload) == 10:
+                    try:
+                        self.status = decode_status(payload)
+                    except Exception:
+                        pass
 
     def send_target(self, x_mm, y_mm):
         self._send(encode_target(x_mm, y_mm))
@@ -224,7 +246,11 @@ class SerialSource:
     def send_led(self, duty):
         self._send(encode_led(duty))
 
+    def send_straight(self, dist_mm, speed_mms=250.0):
+        self._send(encode_straight(dist_mm, speed_mms))
+
     def emergency_stop(self):
+        self._straight_until = 0.0
         self._send(encode_stop())
 
     def stop(self):

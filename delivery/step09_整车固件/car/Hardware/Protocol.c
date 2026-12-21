@@ -111,6 +111,12 @@ void Protocol_Feed(void)
                         g_spin_deg = (int16_t)(p[0] | (p[1] << 8));
                         g_spin_flag = 1;
                     }
+                    else if (type == TYPE_STRAIGHT && s_buf[2] == 4)
+                    {
+                        g_straight_dist  = (int16_t)(p[0] | (p[1] << 8));
+                        g_straight_speed = (int16_t)(p[2] | (p[3] << 8));
+                        g_straight_flag  = 1;
+                    }
                     else if (type == TYPE_DRIVE && s_buf[2] == 4)
                     {
                         g_manual_vl = (int16_t)(p[0] | (p[1] << 8));
