@@ -44,7 +44,6 @@ static uint8_t  straight_active = 0;
 static float    straight_yaw = 0.0f;
 static float    straight_dis = 0.0f;      /* 已走距离 mm */
 static float    straight_dL = 0.0f, straight_dR = 0.0f;  /* 左右轮累计里程 mm */
-static float    straight_roll0 = 0.0f, straight_pitch0 = 0.0f;  /* 起步姿态 */
 static float    straight_spd = 250.0f;
 static uint32_t straight_ms = 0;
 #define STRAIGHT_KP 2.2f
@@ -182,8 +181,6 @@ int main(void)
             straight_yaw = yaw;
             straight_dis = 0.0f;
             straight_dL = 0.0f; straight_dR = 0.0f;
-            straight_roll0 = Attitude_GetRoll();
-            straight_pitch0 = Attitude_GetPitch();
             straight_spd = (g_straight_speed > 80) ? (float)g_straight_speed : 250.0f;
             straight_ms = now;
         }
@@ -242,9 +239,7 @@ int main(void)
 
             if (straight_dis >= (float)g_straight_dist ||
                 (now - straight_ms) > 30000 ||
-                g_straight_dist <= 0 ||
-                (imu_ok && (fabsf(Attitude_GetRoll()  - straight_roll0)  > 30.0f ||
-                            fabsf(Attitude_GetPitch() - straight_pitch0) > 30.0f)))
+                g_straight_dist <= 0)
             {
                 straight_active = 0;
                 Motor_Stop();
