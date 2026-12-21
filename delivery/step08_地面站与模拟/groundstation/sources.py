@@ -7,7 +7,8 @@ import threading
 import time
 
 from protocol import (FrameParser, TYPE_POSE, TYPE_LED, decode_pose, encode_drive,
-                     encode_led, encode_pivot, encode_spin, encode_stop, encode_target)
+                     encode_led, encode_pivot, encode_spin, encode_stop, encode_target,
+                     encode_straight)
 
 
 class SimSource:
