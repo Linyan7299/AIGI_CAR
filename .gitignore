@@ -18,6 +18,9 @@ Listings/
 __pycache__/
 *.pyc
 .venv/
+delivery/step11_最终版/groundstation/build/
+delivery/step11_最终版/groundstation/*.spec
+delivery/step11_最终版/car/build.log
 
 # 系统
 Thumbs.db

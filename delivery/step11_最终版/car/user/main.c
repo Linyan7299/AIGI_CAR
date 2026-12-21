@@ -660,7 +660,7 @@ static void UpdateOLED(void)
 
     OLED_ShowString(2, 1, "V ");
     OLED_ShowCenti(2, 3, avg_speed / 1000.0f);
-    OLED_ShowString(2, 6, "m/s");
+    OLED_ShowString(2, 7, "m/s");
 
     if (imu_ok)
     {

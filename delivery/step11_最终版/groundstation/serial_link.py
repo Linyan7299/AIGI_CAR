@@ -38,6 +38,7 @@ TELEMETRY_LINK_MS = 500.0
 HEARTBEAT_INTERVAL_S = 0.10
 RECONNECT_DELAY_S = 0.35
 UI_LIVENESS_S = 2.0
+SILENCE_RECONNECT_S = 3.0
 
 
 class SerialLink:
@@ -54,6 +55,7 @@ class SerialLink:
 
         self._rx = bytearray()
         self._port_open = False
+        self._port_opened_at = 0.0
         self._last_telemetry = None
         self._telemetry_count = 0
         self._last_heartbeat = 0.0
@@ -102,6 +104,14 @@ class SerialLink:
                 if ser is None:
                     continue
 
+            # 蓝牙 SPP 可能在链路已断时仍表现为“端口打开但再也读不到字节”。
+            # 若打开后较长时间没有任何遥测，主动重开一次 COM7，避免只能重启地面站。
+            if self._silent_too_long():
+                log.info("%s 超过 %.1f 秒没有遥测，重新打开串口", self.port, SILENCE_RECONNECT_S)
+                self._close_serial()
+                self._stop_event.wait(0.15)
+                continue
+
             try:
                 waiting = int(getattr(ser, "in_waiting", 0) or 0)
                 data = ser.read(waiting if waiting > 0 else 1)
@@ -127,6 +137,7 @@ class SerialLink:
             with self._state_lock:
                 self._ser = ser
                 self._port_open = True
+                self._port_opened_at = time.monotonic()
                 self._rx.clear()
                 self._last_telemetry = None
                 self._last_heartbeat = 0.0
@@ -142,6 +153,7 @@ class SerialLink:
             ser = self._ser
             self._ser = None
             self._port_open = False
+            self._port_opened_at = 0.0
             self._last_telemetry = None
         if ser is not None:
             try:
@@ -149,6 +161,16 @@ class SerialLink:
             except Exception:
                 pass
             log.info("串口已关闭")
+
+    def _silent_too_long(self) -> bool:
+        """端口已打开但连一帧遥测都没等到，或遥测中断超过阈值。"""
+        with self._state_lock:
+            if self._ser is None:
+                return False
+            start = self._last_telemetry if self._last_telemetry is not None else self._port_opened_at
+            if start <= 0.0:
+                return False
+            return (time.monotonic() - start) > SILENCE_RECONNECT_S
 
     def _set_error(self, text: str) -> None:
         with self._state_lock:
