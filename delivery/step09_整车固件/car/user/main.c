@@ -40,6 +40,10 @@ static uint8_t  imu_ok = 0;
 static int8_t   encSgnL = 1, encSgnR = 1;   /* 编码器计数方向修正 */
 static uint16_t encMisL = 0, encMisR = 0;   /* 方向不符计数 */
 static uint8_t  was_idle = 1;               /* 上一拍是否待机 */
+static uint8_t  manual_hold = 0;            /* W 的航向保持 */
+static float    manual_yaw = 0.0f;
+static float    manual_dL = 0.0f, manual_dR = 0.0f;
+#define MANUAL_KP 2.2f
 static uint8_t  straight_active = 0;
 static float    straight_yaw = 0.0f;
 static float    straight_dis = 0.0f;      /* 已走距离 mm */
@@ -285,8 +289,33 @@ int main(void)
         }
         else if (manual_active)
         {
-            tvL = (float)g_manual_vl;
-            tvR = (float)g_manual_vr;
+            float vl_cmd = (float)g_manual_vl;
+            float vr_cmd = (float)g_manual_vr;
+
+            if (vl_cmd == vr_cmd && vl_cmd > 0.0f)
+            {
+                /* W：闭环直行（yaw 目标 + 左右里程差） */
+                float e, u;
+                if (!manual_hold)
+                {
+                    manual_hold = 1;
+                    manual_yaw = yaw;
+                    manual_dL = 0.0f; manual_dR = 0.0f;
+                }
+                e = manual_yaw - yaw;
+                while (e >  180.0f) e -= 360.0f;
+                while (e < -180.0f) e += 360.0f;
+                u = Clamp_F(MANUAL_KP * e + 0.8f * (manual_dL - manual_dR),
+                            -120.0f, 120.0f);
+                tvL = vl_cmd - u;
+                tvR = vr_cmd + u;
+            }
+            else
+            {
+                manual_hold = 0;
+                tvL = vl_cmd;
+                tvR = vr_cmd;
+            }
         }
         else if (Nav_IsActive())
         {
@@ -343,6 +372,11 @@ int main(void)
             straight_dR += vR * dt;
             straight_dis = (straight_dL + straight_dR) * 0.5f;
         }
+        if (manual_active && manual_hold)
+        {
+            manual_dL += vL * dt;
+            manual_dR += vR * dt;
+        }
 
         pos_x += (vL + vR) * 0.5f * cosf(yaw * DEG2RAD) * dt;
         pos_y += (vL + vR) * 0.5f * sinf(yaw * DEG2RAD) * dt;
@@ -375,6 +409,7 @@ int main(void)
             OLED_ShowSignedNum(4, 9, (int32_t)pos_y, 5);
         }
 
+        if (!manual_active) { manual_hold = 0; }
         was_idle = (uint8_t)(!straight_active && !spin_active && !manual_active && !Nav_IsActive());
 
         Delay_ms(10);
