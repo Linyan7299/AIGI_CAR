@@ -21,7 +21,6 @@
 
 void  Attitude_Init(void);        /* 静止校准陀螺零偏 + 用重力初始化 roll/pitch */
 void  Attitude_Update(float dt);  /* dt 单位：秒。内部自己读一次传感器 */
-void  Attitude_CalibrateGyro(void); /* 静止时重校陀螺零偏，不动 yaw */
 
 float Attitude_GetRoll(void);     /* 横滚角，单位：度，范围约 ±180 */
 float Attitude_GetPitch(void);    /* 俯仰角，单位：度，范围约 ±90  */

@@ -128,26 +128,6 @@ void Attitude_Update(float dt)
 	while (Yaw < -180.0f) { Yaw += 360.0f; }
 }
 
-/* 静止时只重校陀螺零偏，不动 yaw/roll/pitch。
-   直线起步前调用，能去掉温度/上电漂移造成的航向偏差。 */
-void Attitude_CalibrateGyro(void)
-{
-	int32_t sx = 0, sy = 0, sz = 0;
-	int16_t ax, ay, az, gx, gy, gz;
-	uint16_t i;
-
-	for (i = 0; i < CALIB_N; i++)
-	{
-		MPU6050_GetDataBurst(&ax, &ay, &az, &gx, &gy, &gz);
-		sx += gx; sy += gy; sz += gz;
-		Delay_ms(5);
-	}
-	BiasX = (float)sx / CALIB_N;
-	BiasY = (float)sy / CALIB_N;
-	BiasZ = (float)sz / CALIB_N;
-	GxF = GyF = GzF = 0.0f;
-}
-
 float Attitude_GetRoll(void)  { return Roll;  }
 float Attitude_GetPitch(void) { return Pitch; }
 float Attitude_GetYaw(void)   { return Yaw;   }
