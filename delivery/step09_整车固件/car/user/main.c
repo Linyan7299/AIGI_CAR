@@ -232,7 +232,7 @@ int main(void)
             straight_dis = 0.0f;
             straight_dL = 0.0f; straight_dR = 0.0f;
             straight_spd = (g_straight_speed > 80) ? (float)g_straight_speed : 250.0f;
-            straight_ms = Millis_Get();
+            straight_ms = now;
         }
 
         if (g_spin_flag)

@@ -3,7 +3,7 @@
 无人机方向嵌入式软件组终轮考核项目。
 
 载体：R3X 四轮两驱底盘；主控：STM32F103RCT6；无线：HC-05 蓝牙；
-电脑地面站（Python/tkinter）显示轨迹、遥测，并支持点击到点、键盘 WASD、手机网页/倾角遥控。
+电脑地面站（Python/tkinter）显示轨迹、遥测，并支持点击到点、键盘 W/A/D、手机网页/倾角遥控。
 
 ## 目录结构（按步骤）
 
@@ -18,7 +18,7 @@ delivery/
 ├─ step07_蓝牙/             [README](delivery/step07_蓝牙/README.md) check07_ble_led_pwm
 ├─ step08_地面站与模拟/     [README](delivery/step08_地面站与模拟/README.md) groundstation + sim
 ├─ step09_整车固件/         [README](delivery/step09_整车固件/README.md) car（最终固件）
-├─ step10_调试花絮/        [README](delivery/step10_调试花絮/README.md) 两段调试视频\n└─ step11_最终视频/        [README](delivery/step11_最终视频/README.md) 最终演示视频
+└─ step10_调试花絮/        [README](delivery/step10_调试花絮/README.md) 调试过程视频
 ```
 
 ## 完成情况
@@ -86,7 +86,9 @@ delivery\step08_地面站与模拟\groundstation\run_station.bat
 | 0x03 | 车下行 | STOP |
 | 0x04 | 车下行 | DRIVE：左右轮目标速度 |
 | 0x05 | 车下行 | SPIN：原地转指定角度 |
-| 0x06 | 车下行 | LED（测试用） |\n| 0x07 | 车下行 | STRAIGHT：距离(mm) + 速度(mm/s)，航向保持直行 |
+| 0x06 | 车下行 | LED（测试用） |
+| 0x07 | 车下行 | STRAIGHT：距离(mm) + 速度(mm/s)，航向保持直行 |
+| 0x09 | 车上行 | STATUS：模式/编码器方向/校准位/接收指令计数/轮速目标 |
 
 ## 手机端
 
@@ -94,15 +96,29 @@ delivery\step08_地面站与模拟\groundstation\run_station.bat
 - `run_phone_sim.bat`：控制电脑里的模拟车（先开地面站并选「模拟」）
 - 手机打开控制台打印的 `https://IP:8443`（体感必须 https）
 - 横放使用：前后倾=速度，左右倾=转向角
-- 页面开关：横放、前后反向、左右反向、平放校准
+- 页面开关：横放、前后反向、左右反向、平放校准、方向校准
 - 速度滑块 60~600 mm/s，满速倾角 60°
 
-## 交付文档\n\n- [最终交付清单](delivery/最终交付清单.md)\n- [视频拍摄脚本](delivery/视频拍摄脚本.md)\n\n## 调试花絮
+## 交付文档
+
+- [最终交付清单](delivery/最终交付清单.md)
+- [视频拍摄脚本](delivery/视频拍摄脚本.md)\n\n## 调试花絮
 
 - `delivery/step10_调试花絮/调试花絮1.mp4`
 - `delivery/step10_调试花絮/调试花絮2.mp4`
+- `delivery/step10_调试花絮/调试花絮3.mp4`
+- `delivery/step10_调试花絮/调试花絮4.mp4`
 
-## 说明（最新）\n\n- 方向：W 前进、A 左转、D 右转；`SWAP_LR` 可修左右插反\n- 地图 6×6m；串口连接自动清旧轨迹\n- 转向速度固定 150mm/s，不受速度滑块影响\n- 手机体感：开启→平放校准→前倾点“方向校准”→左倾点“方向校准”\n- 后退、绕前端功能已删除\n- 5m 直线：手机“5m 直线测试”按钮，或 `STRAIGHT` 帧（5000mm@250mm/s）\n\n## 已知问题
+## 说明（最新）
+
+- 方向：W 前进（航向闭环）、A 左转、D 右转；A/D 互斥，点一下开始、再点一下停
+- 当前 `SWAP_LR=0`（A 左 D 右）；若改电机/编码器接线，需重新校向
+- 地图 6×6m；串口连接自动清旧轨迹
+- 转向速度固定 150mm/s，不受速度滑块影响
+- 手机体感：开启→平放校准→前倾点“方向校准”→左倾点“方向校准”
+- 后退、绕前端功能已删除
+- 5m 直线：桌面“5m 直线”按钮（快捷键 G）、手机“5m 直线测试”按钮，或 `STRAIGHT` 帧（5000mm@250mm/s）
+- 编码器方向校准：上电没读到会自动重试；地面站底部状态栏显示 模式/收指令计数/编码器是否已校准\n\n## 已知问题
 
 | 现象 | 原因 | 处理 |
 |---|---|---|

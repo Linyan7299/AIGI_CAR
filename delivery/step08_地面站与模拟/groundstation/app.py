@@ -67,6 +67,8 @@ class GroundStation(tk.Tk):
         self.bind_all("<KeyPress-J>", lambda e: self._spin(360))
         self.bind_all("<KeyPress-k>", lambda e: self._spin(-360))
         self.bind_all("<KeyPress-K>", lambda e: self._spin(-360))
+        self.bind_all("<KeyPress-g>", lambda e: self._straight())
+        self.bind_all("<KeyPress-G>", lambda e: self._straight())
         self.bind_all("<KeyPress-space>", lambda e: self._estop())
         self.after(40, self._tick)
 
@@ -168,11 +170,11 @@ class GroundStation(tk.Tk):
         tip.pack(fill="x", pady=(12, 0))
         tk.Label(tip, text="键盘遥控", bg=PANEL, fg=ACCENT,
                  font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
-        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转（按一下走，再按一下停）", bg=PANEL, fg=INK,
+        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转（点一下开始，再点一下停）", bg=PANEL, fg=INK,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
-        tk.Label(tip, text="（方向键同样可用）", bg=PANEL, fg=MUTED,
+        tk.Label(tip, text="（方向键同样可用；A/D 互斥，按左就左转，按右就右转）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
-        tk.Label(tip, text="J 原地左转 360°   K 原地右转 360°", bg=PANEL, fg=GREEN,
+        tk.Label(tip, text="J 原地左转 360°   K 原地右转 360°   G = 5m 直线", bg=PANEL, fg=GREEN,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12, pady=(4, 0))
         tk.Label(tip, text="空格 = 急停   方向键按一下开始/再按一下停", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12, pady=(0, 8))
