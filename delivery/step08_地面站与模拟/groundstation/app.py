@@ -408,52 +408,44 @@ class GroundStation(tk.Tk):
 
     # ---------------- 键盘遥控 ----------------
     def _key(self, name, down):
-        """W 点按锁存；A/D 按住转、松开停。"""
+        """W/A/D 点一下开始、再点一下停；A/D 互斥，按 A 就是左转，按 D 就是右转。"""
         names = {"up": "前进", "down": "后退", "left": "左转", "right": "右转"}
-        now = time.time()
         if down:
+            now = time.time()
             last = self._rawtime.get(name, 0.0)
             if name in self._rawdown and (now - last) < 2.0:
-                self._rawtime[name] = now   # 自动重复；丢了 KeyRelease 也会 2 秒后恢复
+                self._rawtime[name] = now   # 按住时系统自动重复，忽略
                 return
             self._rawdown.add(name)
             self._rawtime[name] = now
-            if name == "up":
+            if name in ("left", "right"):
+                other = "right" if name == "left" else "left"
+                if name in self.keys:
+                    self.keys.discard(name)
+                    self._log("停止 " + names.get(name, name))
+                else:
+                    self.keys.discard(other)   # 左右互斥，避免同时锁住抵消
+                    self.keys.add(name)
+                    self._log("开始 " + names.get(name, name))
+            else:
                 if name in self.keys:
                     self.keys.discard(name)
                     self._log("停止 " + names.get(name, name))
                 else:
                     self.keys.add(name)
                     self._log("开始 " + names.get(name, name))
-            else:
-                if name not in self.keys:
-                    self.keys.add(name)
-                    self._log("按下 " + names.get(name, name))
             if self.keys and self._drive_job is None:
                 self._drive_tick()
+            elif not self.keys and self._drive_job is not None:
+                self.after_cancel(self._drive_job)
+                self._drive_job = None
+                self._send_drive(0, 0)
+                self._log("停")
         else:
             self._rawdown.discard(name)
             self._rawtime.pop(name, None)
-            if name != "up":
-                if name in self.keys:
-                    self.keys.discard(name)
-                    self._log("松开 " + names.get(name, name))
-                if not self.keys:
-                    if self._drive_job is not None:
-                        self.after_cancel(self._drive_job)
-                        self._drive_job = None
-                    self._send_drive(0, 0)
 
     def _drive_tick(self):
-        now = time.time()
-        for k, nm in (("left", "左转"), ("right", "右转")):
-            if k in self.keys and (now - self._rawtime.get(k, 0.0)) > 2.0:
-                self.keys.discard(k)
-                self._log("松开 " + nm)
-        if not self.keys:
-            self._drive_job = None
-            self._send_drive(0, 0)
-            return
         v = 0.0
         w = 0.0
         if "up" in self.keys:
