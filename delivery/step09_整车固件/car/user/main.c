@@ -21,7 +21,7 @@
  *   编码器/MPU → 里程与姿态 → 20Hz 回传
  */
 #define MM_PER_COUNT   0.1401f      /* 13线×4×28 = 1456 计数/圈，轮径 65mm */
-#define SWAP_LR        1   /* Motor_A 实际在右侧：交换左右通道 */
+#define SWAP_LR        0   /* 0=不交换；之前判断左右反是按键锁存造成的，不是接线 */
 #define STOP_ON_BOOT   1            /* 1 = 上电初始停车，等指令；0 = 立即按上次目标 */
 
 static PID  pidL, pidR;

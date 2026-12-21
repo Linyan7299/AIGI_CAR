@@ -147,14 +147,32 @@ function toggleKey(name) {
   if (keys.has(name)) { keys.delete(name); if (!keys.size) stop(); }
   else { keys.add(name); start(); }
 }
+function pressAux(name) {
+  if (!keys.has(name)) { keys.add(name); start(); }
+}
+function releaseAux(name) {
+  if (keys.has(name)) { keys.delete(name); if (!keys.size) stop(); }
+}
 function bind(id, name) {
   const el = document.getElementById(id);
-  el.addEventListener('touchstart', e => { e.preventDefault(); lastPress = Date.now(); toggleKey(name); });
-  el.addEventListener('mousedown', e => {
-    e.preventDefault();
-    if (Date.now() - lastPress < 600) return;   // 触摸后浏览器补发的鼠标事件，忽略
-    toggleKey(name);
-  });
+  if (name === 'up') {
+    el.addEventListener('touchstart', e => { e.preventDefault(); lastPress = Date.now(); toggleKey(name); });
+    el.addEventListener('mousedown', e => {
+      e.preventDefault();
+      if (Date.now() - lastPress < 600) return;
+      toggleKey(name);
+    });
+  } else {
+    el.addEventListener('touchstart', e => { e.preventDefault(); lastPress = Date.now(); pressAux(name); });
+    el.addEventListener('touchend', e => { e.preventDefault(); releaseAux(name); });
+    el.addEventListener('mousedown', e => {
+      e.preventDefault();
+      if (Date.now() - lastPress < 600) return;
+      pressAux(name);
+    });
+    el.addEventListener('mouseup', e => { e.preventDefault(); releaseAux(name); });
+    el.addEventListener('mouseleave', () => releaseAux(name));
+  }
 }
 
 bind('up', 'up'); bind('left', 'left'); bind('right', 'right');
@@ -312,10 +330,15 @@ document.getElementById('calvec').onclick = () => {
 window.addEventListener('keydown', e => {
   const m = {w:'up', a:'left', d:'right'};
   const k = m[e.key.toLowerCase()];
-  if (k && !e.repeat) toggleKey(k);
+  if (k && !e.repeat) { if (k === 'up') toggleKey(k); else pressAux(k); }
   if (e.key === 'j') fetch('/spin?deg=360');
   if (e.key === 'k') fetch('/spin?deg=-360');
   if (e.key === ' ') { stop(); fetch('/stop'); }
+});
+window.addEventListener('keyup', e => {
+  const m = {w:'up', a:'left', d:'right'};
+  const k = m[e.key.toLowerCase()];
+  if (k && k !== 'up') releaseAux(k);
 });
 </script>
 </body></html>
