@@ -71,7 +71,6 @@
   let drawing = false;
   let layout = null;
   let estopBusy = false;
-  let estopCooldownUntil = 0;
 
   const canvas = el.map;
   const ctx = canvas.getContext("2d");
@@ -422,12 +421,10 @@
   }
 
   async function onEstopClick() {
-    const now = performance.now();
-    if (estopBusy || now < estopCooldownUntil) return;
+    if (estopBusy) return;
 
     estopBusy = true;
     el.estopBtn.disabled = true;
-    estopCooldownUntil = now + 450;
 
     if (!estop) {
       clearManualKeys(false);

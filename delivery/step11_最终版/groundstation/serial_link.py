@@ -237,7 +237,8 @@ class SerialLink:
             self._last_ui_poll = now
             age_ms = None if self._last_telemetry is None else (now - self._last_telemetry) * 1000.0
             link_ok = bool(self._port_open and age_ms is not None and age_ms <= TELEMETRY_LINK_MS)
-            estop = bool(self._station_estop or self._firmware_estop)
+            # 车端急停状态只在遥测新鲜时可信；链路断开后不能用旧帧把界面永远锁在急停。
+            estop = bool(self._station_estop or (link_ok and self._firmware_estop))
             return {
                 "port": self.port,
                 "baud": self.baud,
@@ -361,8 +362,16 @@ class SerialLink:
         return ok1 or ok2
 
     def clear_estop(self) -> bool:
+        """解除急停。
+
+        地面站本地锁存必须无条件清掉，否则 COM7 断开时会出现“按下急停后
+        永远无法解除”的假死状态。车端的 CLEAR_ESTOP 仍然只在串口可用时发送；
+        连接恢复后若车端本身还锁在急停，下一帧遥测会让界面重新显示急停，
+        需要在线再解除一次。
+        """
         ok = self._write_frame(build_frame(TYPE_CLEAR_ESTOP))
-        if ok:
-            with self._state_lock:
-                self._station_estop = False
+        with self._state_lock:
+            self._station_estop = False
+        if not ok:
+            log.info("串口未连接：已清除地面站本地急停锁存，未向车端发送 CLEAR_ESTOP")
         return ok
