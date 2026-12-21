@@ -54,7 +54,8 @@ class GroundStation(tk.Tk):
         self._rawdown = set()
         self._drive_job = None
         self._build_ui()
-        self._start_sim()
+        self._conn_cancel = False
+        self.after(400, self._auto_connect)
         self._start_remote()
         self.focus_set()
         for k, name in (("W", "up"), ("A", "left"), ("D", "right"),
@@ -109,7 +110,7 @@ class GroundStation(tk.Tk):
 
         row = tk.Frame(card, bg=PANEL)
         row.pack(fill="x", padx=12)
-        self.mode = tk.StringVar(value="sim")
+        self.mode = tk.StringVar(value="serial")
         tk.Radiobutton(row, text="模拟", variable=self.mode, value="sim",
                        command=self._on_mode, bg=PANEL, font=("Microsoft YaHei", 9)).pack(side="left")
         tk.Radiobutton(row, text="串口", variable=self.mode, value="serial",
@@ -130,7 +131,7 @@ class GroundStation(tk.Tk):
                                   relief="flat", bg=ACCENT, fg="white",
                                   font=("Microsoft YaHei", 9, "bold"), width=6)
         self.btn_conn.pack(side="left")
-        self.port.configure(state="disabled")
+        self.port.configure(state="readonly")
         tk.Label(card, text="", bg=PANEL, height=1).pack()
 
         tel = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
@@ -328,6 +329,29 @@ class GroundStation(tk.Tk):
         else:
             self.port.configure(state="disabled")
 
+        if self.mode.get() == "sim":
+            self._cancel_connect()
+            if self.source is not None and not isinstance(self.source, sources.SimSource):
+                self._stop_source()
+                self.btn_conn.configure(text="连接", bg=ACCENT)
+                self._log("切换到模拟，已断开串口")
+        else:
+            if isinstance(self.source, sources.SimSource):
+                self._stop_source()
+                self.btn_conn.configure(text="连接", bg=ACCENT)
+                self._log("切换到串口，已停止模拟")
+
+    def _cancel_connect(self):
+        if getattr(self, "_connecting", False):
+            self._conn_cancel = True
+            self._connecting = False
+            self.btn_conn.configure(text="连接", bg=ACCENT)
+            self._log("已取消连接")
+
+    def _auto_connect(self):
+        if self.source is None and self.mode.get() == "serial":
+            self._toggle_conn()
+
     def _start_sim(self):
         self._stop_source()
         self.source = sources.SimSource()
@@ -353,8 +377,13 @@ class GroundStation(tk.Tk):
             self.btn_conn.configure(text="断开", bg=RED)
             return
         if getattr(self, "_connecting", False):
+            self._conn_cancel = True
+            self._connecting = False
+            self.btn_conn.configure(text="连接", bg=ACCENT)
+            self._log("已取消连接")
             return
 
+        self._conn_cancel = False
         port = self.port.get() or self._default_port()
         if not port or port.startswith("（"):
             messagebox.showwarning("提示", "没有可用串口")
@@ -368,18 +397,27 @@ class GroundStation(tk.Tk):
         threading.Thread(target=self._open_serial, args=(port, baud), daemon=True).start()
 
     def _open_serial(self, port, baud):
-        """在 15 秒内重试同一个端口：HC-05 刚上电时 BT 串口会先失败几次。"""
+        """最多 60 秒重试：HC-05 刚上电时 Windows 蓝牙 SPP 要几秒才就绪。"""
         t0 = time.time()
         last = None
-        while time.time() - t0 < 20.0:
+        last_log = -9.0
+        while time.time() - t0 < 60.0:
+            if getattr(self, "_conn_cancel", False):
+                return
             try:
                 src = sources.SerialSource(port, baud)
+                if getattr(self, "_conn_cancel", False):
+                    try:
+                        src.stop()
+                    except Exception:
+                        pass
+                    return
                 self.after(0, self._conn_ok, port, baud, src)
                 return
             except Exception as exc:
                 last = exc
-                if time.time() - t0 - getattr(self, "_last_wait_log", -99) > 2.5:
-                    self._last_wait_log = time.time() - t0
+                if time.time() - t0 - last_log > 2.5:
+                    last_log = time.time() - t0
                     self.after(0, self._log, "等待 HC-05 就绪… %s" % str(exc)[:40])
                 time.sleep(0.5)
         self.after(0, self._conn_fail, ["%s: %s" % (port, last)])
