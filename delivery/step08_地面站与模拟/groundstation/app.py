@@ -37,7 +37,6 @@ class GroundStation(tk.Tk):
         self.poses = queue.Queue()
         self.trail = []
         self._last_trail = None
-        self._got_pose = False
         self._fx = None
         self._fy = None
         self.target = None
@@ -52,10 +51,10 @@ class GroundStation(tk.Tk):
 
         self.keys = set()
         self._rawdown = set()
+        self._rawtime = {}
         self._drive_job = None
         self._build_ui()
-        self._conn_cancel = False
-        self.after(400, self._auto_connect)
+        self._start_sim()
         self._start_remote()
         self.focus_set()
         for k, name in (("W", "up"), ("A", "left"), ("D", "right"),
@@ -110,7 +109,7 @@ class GroundStation(tk.Tk):
 
         row = tk.Frame(card, bg=PANEL)
         row.pack(fill="x", padx=12)
-        self.mode = tk.StringVar(value="serial")
+        self.mode = tk.StringVar(value="sim")
         tk.Radiobutton(row, text="模拟", variable=self.mode, value="sim",
                        command=self._on_mode, bg=PANEL, font=("Microsoft YaHei", 9)).pack(side="left")
         tk.Radiobutton(row, text="串口", variable=self.mode, value="serial",
@@ -131,7 +130,7 @@ class GroundStation(tk.Tk):
                                   relief="flat", bg=ACCENT, fg="white",
                                   font=("Microsoft YaHei", 9, "bold"), width=6)
         self.btn_conn.pack(side="left")
-        self.port.configure(state="readonly")
+        self.port.configure(state="disabled")
         tk.Label(card, text="", bg=PANEL, height=1).pack()
 
         tel = tk.Frame(p, bg=PANEL, highlightbackground="#d5dce8", highlightthickness=1)
@@ -329,29 +328,6 @@ class GroundStation(tk.Tk):
         else:
             self.port.configure(state="disabled")
 
-        if self.mode.get() == "sim":
-            self._cancel_connect()
-            if self.source is not None and not isinstance(self.source, sources.SimSource):
-                self._stop_source()
-                self.btn_conn.configure(text="连接", bg=ACCENT)
-                self._log("切换到模拟，已断开串口")
-        else:
-            if isinstance(self.source, sources.SimSource):
-                self._stop_source()
-                self.btn_conn.configure(text="连接", bg=ACCENT)
-                self._log("切换到串口，已停止模拟")
-
-    def _cancel_connect(self):
-        if getattr(self, "_connecting", False):
-            self._conn_cancel = True
-            self._connecting = False
-            self.btn_conn.configure(text="连接", bg=ACCENT)
-            self._log("已取消连接")
-
-    def _auto_connect(self):
-        if self.source is None and self.mode.get() == "serial":
-            self._toggle_conn()
-
     def _start_sim(self):
         self._stop_source()
         self.source = sources.SimSource()
@@ -377,50 +353,31 @@ class GroundStation(tk.Tk):
             self.btn_conn.configure(text="断开", bg=RED)
             return
         if getattr(self, "_connecting", False):
-            self._conn_cancel = True
-            self._connecting = False
-            self.btn_conn.configure(text="连接", bg=ACCENT)
-            self._log("已取消连接")
             return
 
-        self._conn_cancel = False
-        port = self.port.get() or self._default_port()
-        if not port or port.startswith("（"):
-            messagebox.showwarning("提示", "没有可用串口")
+        cands = [self.port.get()] + [p for p in self._ports() if p != self.port.get()]
+        cands = [p for p in cands if p and not p.startswith("（")]
+        if not cands:
+            messagebox.showwarning("串口", "没有可用串口")
             return
 
         baud = int(self.baud.get())
         self._connecting = True
         self.btn_conn.configure(text="连接中…", bg="#9ca3af")
-        self._log("正在连接 %s @%d ..." % (port, baud))
+        self._log("正在连接 %s @%d ...（蓝牙可能要几秒）" % (cands[0], baud))
         import threading
-        threading.Thread(target=self._open_serial, args=(port, baud), daemon=True).start()
+        threading.Thread(target=self._open_serial, args=(cands, baud), daemon=True).start()
 
-    def _open_serial(self, port, baud):
-        """最多 60 秒重试：HC-05 刚上电时 Windows 蓝牙 SPP 要几秒才就绪。"""
-        t0 = time.time()
-        last = None
-        last_log = -9.0
-        while time.time() - t0 < 60.0:
-            if getattr(self, "_conn_cancel", False):
-                return
+    def _open_serial(self, cands, baud):
+        errs = []
+        for port in cands:
             try:
                 src = sources.SerialSource(port, baud)
-                if getattr(self, "_conn_cancel", False):
-                    try:
-                        src.stop()
-                    except Exception:
-                        pass
-                    return
                 self.after(0, self._conn_ok, port, baud, src)
                 return
             except Exception as exc:
-                last = exc
-                if time.time() - t0 - last_log > 2.5:
-                    last_log = time.time() - t0
-                    self.after(0, self._log, "等待 HC-05 就绪… %s" % str(exc)[:40])
-                time.sleep(0.5)
-        self.after(0, self._conn_fail, ["%s: %s" % (port, last)])
+                errs.append("%s: %s" % (port, exc))
+        self.after(0, self._conn_fail, errs)
 
     def _conn_ok(self, port, baud, src):
         # 新连接：清掉旧轨迹，避免模拟/上次的轨迹连到真车位置上
@@ -432,8 +389,6 @@ class GroundStation(tk.Tk):
         self._fx = None
         self._fy = None
         self._state = dict(self.pose)
-        self._got_pose = False
-        self._log("串口已打开，等待小车遥测…")
         self.focus_set()
         self._connecting = False
         self.source = src
@@ -449,9 +404,13 @@ class GroundStation(tk.Tk):
     def _key(self, name, down):
         names = {"up": "前进", "down": "后退", "left": "左转", "right": "右转"}
         if down:
-            if name in self._rawdown:
-                return                      # 按住时系统自动重复，忽略
+            now = time.time()
+            last = self._rawtime.get(name, 0.0)
+            if name in self._rawdown and (now - last) < 2.0:
+                self._rawtime[name] = now   # 自动重复；丢了 KeyRelease 也会 2 秒后恢复
+                return
             self._rawdown.add(name)
+            self._rawtime[name] = now
             if name in self.keys:
                 self.keys.discard(name)
                 self._log("停止 " + names.get(name, name))
@@ -467,6 +426,7 @@ class GroundStation(tk.Tk):
                 self._log("停")
         else:
             self._rawdown.discard(name)
+            self._rawtime.pop(name, None)
 
     def _drive_tick(self):
         v = 0.0
@@ -640,9 +600,6 @@ class GroundStation(tk.Tk):
                     self._fx += 0.35 * (p["x"] - self._fx)
                     self._fy += 0.35 * (p["y"] - self._fy)
                 p = {"x": self._fx, "y": self._fy, "yaw": p["yaw"], "v": p["v"]}
-                if not getattr(self, "_got_pose", False):
-                    self._got_pose = True
-                    self._log("收到小车遥测，已就绪")
                 self.pose = p
                 self._state = {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "v": p["v"]}
                 if (self._last_trail is None or
