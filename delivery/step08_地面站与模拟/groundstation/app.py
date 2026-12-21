@@ -327,6 +327,12 @@ class GroundStation(tk.Tk):
             self.port.configure(state="readonly")
         else:
             self.port.configure(state="disabled")
+        if self.source is not None:
+            is_sim = isinstance(self.source, sources.SimSource)
+            if (self.mode.get() == "serial" and is_sim) or (self.mode.get() == "sim" and not is_sim):
+                self._stop_source()
+                self.btn_conn.configure(text="连接", bg=ACCENT)
+                self._log("已切换模式，之前的连接已断开")
 
     def _start_sim(self):
         self._stop_source()
@@ -355,7 +361,7 @@ class GroundStation(tk.Tk):
         if getattr(self, "_connecting", False):
             return
 
-        cands = [self.port.get()] + [p for p in self._ports() if p != self.port.get()]
+        cands = [self.port.get()]
         cands = [p for p in cands if p and not p.startswith("（")]
         if not cands:
             messagebox.showwarning("串口", "没有可用串口")
