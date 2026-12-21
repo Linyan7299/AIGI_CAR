@@ -636,9 +636,16 @@ class GroundStation(tk.Tk):
             self._fps = self._frame_count / (now - self._fps_t0)
             self._frame_count = 0
             self._fps_t0 = now
+            extra = ""
+            st = getattr(self.source, "status", None) if self.source else None
+            if st:
+                mn = {0: "待机", 1: "手动", 2: "直线", 3: "转圈", 4: "导航"}
+                extra = (" ｜ 小车 " + mn.get(st.get("mode"), "?") +
+                         " ｜ 收指令 " + str(st.get("rx", 0)) +
+                         " ｜ " + ("编码器已校准" if st.get("cal_ok") else "编码器未校准"))
             self.status.configure(
                 text=f"{self.source.name if self.source else '未连接'} ｜ 帧率 {self._fps:.0f} Hz ｜ "
-                     f"轨迹 {len(self.trail)} 点 ｜ 场地 6×6 m")
+                     f"轨迹 {len(self.trail)} 点 ｜ 场地 6×6 m" + extra)
         self.after(40, self._tick)
 
     def _update_labels(self):

@@ -38,7 +38,8 @@ static float    spin_last_yaw = 0.0f;
 static uint32_t spin_ms = 0;
 static uint8_t  imu_ok = 0;
 static int8_t   encSgnL = 1, encSgnR = 1;   /* 编码器计数方向修正 */
-static uint16_t encMisL = 0, encMisR = 0;   /* 方向不符计数 */
+static uint8_t  enc_cal_ok = 0;              /* 编码器方向是否真的校准到 */
+static uint32_t enc_cal_ms = 0;
 static uint8_t  was_idle = 1;               /* 上一拍是否待机 */
 static uint8_t  manual_hold = 0;            /* W 的航向保持 */
 static float    manual_yaw = 0.0f;
@@ -53,6 +54,34 @@ static uint32_t straight_ms = 0;
 #define STRAIGHT_KP 2.2f
 
 #define MOTOR_AUTO_CAL   1   /* 1 = 上电短转自检方向 */
+
+/* 给两轮 60 PWM 转 300ms，读编码器计数。有计数才说明电机有电，方向可信。
+   返回 1=校准成功；0=没读到（电机没供电或被挡住），之后空闲时会重试。 */
+static uint8_t Encoder_Calibrate(void)
+{
+    int16_t cL, cR;
+    int32_t sum;
+    (void)Encoder_GetLeft();
+    (void)Encoder_GetRight();
+    Motor_SetLeft(60);
+    Motor_SetRight(60);
+    Delay_ms(350);
+    cL = Encoder_GetLeft();
+    cR = Encoder_GetRight();
+    Motor_Stop();
+#if SWAP_LR
+    { int16_t t = cL; cL = cR; cR = t; }
+#endif
+    sum = (cL < 0 ? -(int32_t)cL : (int32_t)cL)
+        + (cR < 0 ? -(int32_t)cR : (int32_t)cR);
+    if (sum > 40)
+    {
+        encSgnL = (cL < 0) ? -1 : 1;
+        encSgnR = (cR < 0) ? -1 : 1;
+        return 1;
+    }
+    return 0;
+}
 
 int main(void)
 {
@@ -81,26 +110,18 @@ int main(void)
     Encoder_Init();
 
 #if MOTOR_AUTO_CAL
-    /* 短转 350ms，看编码器计数方向，反了就取反电机方向。
-       这一步车会轻动一下，属正常。 */
     OLED_ShowString(2, 1, "MOTOR CAL");
     Delay_ms(300);
-    (void)Encoder_GetLeft();
-    (void)Encoder_GetRight();
-    Motor_SetLeft(60);
-    Motor_SetRight(60);
-    Delay_ms(350);
-    cntL = Encoder_GetLeft();
-    cntR = Encoder_GetRight();
-    Motor_Stop();
-#if SWAP_LR
-    { int16_t t = cntL; cntL = cntR; cntR = t; }
-#endif
-    /* 编码器反了只翻编码器，不翻电机：保证 + 永远是前进 */
-    encSgnL = (cntL < 0) ? -1 : 1;
-    encSgnR = (cntR < 0) ? -1 : 1;
+    enc_cal_ok = Encoder_Calibrate();
+    enc_cal_ms = 0;
     Delay_ms(250);
-    if (imu_ok) { Attitude_SetYaw(0.0f); }   /* 校准后重设 yaw 零点：地图方向=此时车头 */
+    if (imu_ok)
+    {
+        Attitude_CalibrateGyro();   /* 电机自检后再校一次陀螺零偏：传感器已热机 */
+        Attitude_SetYaw(0.0f);      /* 地图方向=此时车头 */
+    }
+#else
+    enc_cal_ok = 1;
 #endif
     Serial2_Init(9600);   /* HC-05 出厂默认 9600 */
     Protocol_Init();
@@ -175,18 +196,43 @@ int main(void)
             PID_Reset(&pidR);
         }
 
+        /* 收到运动指令但编码器方向还没校到（上电时电机没电）：先补校一次 */
+        if (!enc_cal_ok && fabsf(vL) < 15.0f && fabsf(vR) < 15.0f &&
+            (g_straight_flag || g_spin_flag || g_target_ready ||
+             (g_manual_beat != last_beat && (g_manual_vl != 0 || g_manual_vr != 0))))
+        {
+            enc_cal_ok = Encoder_Calibrate();
+            enc_cal_ms = Millis_Get();
+            vL = vR = 0.0f; vLf = vRf = 0.0f;
+            PID_Reset(&pidL); PID_Reset(&pidR);
+            now = Millis_Get();
+            last_ms = now;
+            dt = 0.001f;
+        }
+
         if (g_straight_flag)
         {
             g_straight_flag = 0;
             manual_active = 0;
             spin_active = 0;
             Nav_Stop();
+            if (imu_ok && fabsf(vL) < 15.0f && fabsf(vR) < 15.0f)
+            {
+                Attitude_CalibrateGyro();   /* 5m 直线前，静止时重校零偏 */
+                yaw = Attitude_GetYaw();
+                (void)Encoder_GetLeft();
+                (void)Encoder_GetRight();
+                vL = vR = 0.0f; vLf = vRf = 0.0f;
+                now = Millis_Get();
+                last_ms = now;
+                dt = 0.001f;
+            }
             straight_active = 1;
             straight_yaw = yaw;
             straight_dis = 0.0f;
             straight_dL = 0.0f; straight_dR = 0.0f;
             straight_spd = (g_straight_speed > 80) ? (float)g_straight_speed : 250.0f;
-            straight_ms = now;
+            straight_ms = Millis_Get();
         }
 
         if (g_spin_flag)
@@ -327,26 +373,6 @@ int main(void)
             tvR = 0.0f;
         }
 
-        /* 4.5 自适应方向校正：指令正、实测却负 持续 0.7s -> 翻编码器符号 */
-        if (fabsf(tvL) > 80.0f && fabsf(vL) > 40.0f && (tvL * vL) < 0.0f) encMisL++;
-        else encMisL = 0;
-        if (encMisL >= 70)
-        {
-            encMisL = 0;
-            encSgnL = (int8_t)(-encSgnL);
-            vL = -vL; vLf = -vLf;
-            PID_Reset(&pidL);
-        }
-        if (fabsf(tvR) > 80.0f && fabsf(vR) > 40.0f && (tvR * vR) < 0.0f) encMisR++;
-        else encMisR = 0;
-        if (encMisR >= 70)
-        {
-            encMisR = 0;
-            encSgnR = (int8_t)(-encSgnR);
-            vR = -vR; vRf = -vRf;
-            PID_Reset(&pidR);
-        }
-
         /* 5. 速度环：待机（N）直接停，避免编码器噪声让电机抖 */
         if (!straight_active && !spin_active && !manual_active && !Nav_IsActive())
         {
@@ -395,7 +421,12 @@ int main(void)
         oled_tick++;
         if (oled_tick >= 20)
         {
+            uint8_t mode, flags;
             oled_tick = 0;
+            mode = straight_active ? 2 : (spin_active ? 3 : (manual_active ? 1 : (Nav_IsActive() ? 4 : 0)));
+            flags = (uint8_t)((enc_cal_ok ? 1 : 0) | (imu_ok ? 2 : 0) | (manual_hold ? 4 : 0));
+            Protocol_SendStatus(mode, encSgnL, encSgnR, flags, g_rx_frames,
+                                (int16_t)tvL, (int16_t)tvR);
             OLED_ShowString(1, 1, "YAW ");
             OLED_ShowSignedNum(1, 5, (int32_t)yaw, 4);
             OLED_ShowChar(1, 12, straight_active ? 'G' : (spin_active ? 'S' : (manual_active ? 'M' : 'N')));
@@ -411,6 +442,19 @@ int main(void)
 
         if (!manual_active) { manual_hold = 0; }
         was_idle = (uint8_t)(!straight_active && !spin_active && !manual_active && !Nav_IsActive());
+
+        if (!enc_cal_ok && was_idle &&
+            (Millis_Get() - enc_cal_ms) > 1000)
+        {
+            if (Encoder_Calibrate())
+            {
+                enc_cal_ok = 1;
+                vL = vR = 0.0f; vLf = vRf = 0.0f;
+                PID_Reset(&pidL); PID_Reset(&pidR);
+            }
+            enc_cal_ms = Millis_Get();
+            last_ms = Millis_Get();
+        }
 
         Delay_ms(10);
     }

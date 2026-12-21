@@ -7,6 +7,7 @@ volatile uint8_t g_stop_flag    = 0;
 int16_t          g_target_x = 0;
 int16_t          g_target_y = 0;
 volatile uint16_t g_manual_beat = 0;
+volatile uint16_t g_rx_frames = 0;
 int16_t          g_manual_vl = 0;
 int16_t          g_manual_vr = 0;
 volatile uint8_t g_spin_flag = 0;
@@ -61,6 +62,20 @@ void Protocol_SendPose(int16_t x_mm, int16_t y_mm, int16_t yaw_ddeg, int16_t v_m
     p[4] = (uint8_t)(yaw_ddeg & 0xFF);    p[5] = (uint8_t)(yaw_ddeg >> 8);
     p[6] = (uint8_t)(v_mms & 0xFF);       p[7] = (uint8_t)(v_mms >> 8);
     SendFrame(TYPE_POSE, p, 8);
+}
+
+void Protocol_SendStatus(uint8_t mode, int8_t sgn_l, int8_t sgn_r, uint8_t flags,
+                         uint16_t rx, int16_t tv_l, int16_t tv_r)
+{
+    uint8_t p[10];
+    p[0] = mode;
+    p[1] = (uint8_t)sgn_l;
+    p[2] = (uint8_t)sgn_r;
+    p[3] = flags;
+    p[4] = (uint8_t)(rx & 0xFF);     p[5] = (uint8_t)(rx >> 8);
+    p[6] = (uint8_t)(tv_l & 0xFF);   p[7] = (uint8_t)(tv_l >> 8);
+    p[8] = (uint8_t)(tv_r & 0xFF);   p[9] = (uint8_t)(tv_r >> 8);
+    SendFrame(TYPE_STATUS, p, 10);
 }
 
 void Protocol_Feed(void)
@@ -123,6 +138,7 @@ void Protocol_Feed(void)
                         g_manual_vr = (int16_t)(p[2] | (p[3] << 8));
                         g_manual_beat++;
                     }
+                    g_rx_frames++;
                 }
                 s_len = 0;
                 s_need = 0;

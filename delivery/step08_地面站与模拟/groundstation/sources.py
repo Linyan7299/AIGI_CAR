@@ -6,7 +6,8 @@ import random
 import threading
 import time
 
-from protocol import (FrameParser, TYPE_POSE, TYPE_LED, decode_pose, encode_drive,
+from protocol import (FrameParser, TYPE_POSE, TYPE_LED, TYPE_STATUS,
+                     decode_pose, decode_status, encode_drive,
                      encode_led, encode_pivot, encode_spin, encode_stop, encode_target,
                      encode_straight)
 
@@ -32,6 +33,8 @@ class SimSource:
         self.straight_yaw = 0.0
         self._run = False
         self._th = None
+        self.status = None
+        self._rx = 0
 
     def start(self):
         self._run = True
@@ -42,16 +45,24 @@ class SimSource:
     def stop(self):
         self._run = False
 
+    def _mark(self, mode):
+        self._rx += 1
+        self.status = {"mode": mode, "sgnL": 1, "sgnR": 1, "flags": 3,
+                       "rx": self._rx, "tvL": int(self.vl), "tvR": int(self.vr),
+                       "cal_ok": True, "imu_ok": True, "manual_hold": False}
+
     def send_target(self, x_mm, y_mm):
         if self.straight_remain > 0.5:
             return                    # 走直线期间，鼠标点选的导航目标优先级更低
         self.target = (float(x_mm), float(y_mm))
+        self._mark(4)
 
     def send_spin(self, deg):
         self.target = None
         self.vl = self.vr = 0.0
         self.pivot_remain = 0.0
         self.spin_remain = float(deg)
+        self._mark(3)
 
     def send_led(self, duty):
         pass
@@ -71,6 +82,7 @@ class SimSource:
         self.straight_remain = float(dist_mm)
         self.straight_speed = float(speed_mms)
         self.straight_yaw = self.yaw
+        self._mark(2)
 
     def send_drive(self, vl, vr):
         """手动遥控：给定左右轮线速度 mm/s。"""
@@ -80,6 +92,7 @@ class SimSource:
         self.spin_remain = 0.0
         self.pivot_remain = 0.0
         self.straight_remain = 0.0
+        self._mark(1 if (vl or vr) else 0)
 
     def emergency_stop(self):
         self.straight_remain = 0.0
@@ -88,6 +101,7 @@ class SimSource:
         self.vl = self.vr = 0.0
         self.spin_remain = 0.0
         self.pivot_remain = 0.0
+        self._mark(0)
 
     def _loop(self):
         dt = 0.02
@@ -172,6 +186,7 @@ class SerialSource:
         self.txq = queue.Queue()
         self._run = True
         self._straight_until = 0.0
+        self.status = None
         self._th = threading.Thread(target=self._loop, daemon=True)
         self._th.start()
         self._tw = threading.Thread(target=self._writer, daemon=True)
@@ -210,6 +225,11 @@ class SerialSource:
                     self.q.put(decode_pose(payload))
                 elif ftype == TYPE_LED and len(payload) == 1:
                     self.q.put({"led": payload[0]})
+                elif ftype == TYPE_STATUS and len(payload) == 10:
+                    try:
+                        self.status = decode_status(payload)
+                    except Exception:
+                        pass
 
     def send_target(self, x_mm, y_mm):
         self._send(encode_target(x_mm, y_mm))

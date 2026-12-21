@@ -18,8 +18,9 @@ TYPE_SPIN = 0x05
 TYPE_LED = 0x06
 TYPE_STRAIGHT = 0x07
 TYPE_PIVOT = 0x08
+TYPE_STATUS = 0x09
 
-TYPE_NAMES = {TYPE_POSE: "POSE", TYPE_TARGET: "TARGET", TYPE_STOP: "STOP", TYPE_DRIVE: "DRIVE", TYPE_SPIN: "SPIN", TYPE_LED: "LED", TYPE_PIVOT: "PIVOT"}
+TYPE_NAMES = {TYPE_STATUS: "STATUS", TYPE_POSE: "POSE", TYPE_TARGET: "TARGET", TYPE_STOP: "STOP", TYPE_DRIVE: "DRIVE", TYPE_SPIN: "SPIN", TYPE_LED: "LED", TYPE_PIVOT: "PIVOT"}
 
 
 def crc8(data: bytes, poly: int = 0x07, init: int = 0x00) -> int:
@@ -79,6 +80,15 @@ def encode_spin(angle_deg: int) -> bytes:
 def encode_drive(vl_mms: int, vr_mms: int) -> bytes:
     """手动遥控：左右轮目标线速度（mm/s），带符号。"""
     return build_frame(TYPE_DRIVE, struct.pack("<hh", int(vl_mms), int(vr_mms)))
+
+
+def decode_status(payload: bytes) -> dict:
+    """0x09：模式、编码器方向、标志、收帧计数、左右轮目标。"""
+    mode, sgn_l, sgn_r, flags, rx, tv_l, tv_r = struct.unpack("<BbbBHhh", payload)
+    return {"mode": mode, "sgnL": sgn_l, "sgnR": sgn_r, "flags": flags,
+            "rx": rx, "tvL": tv_l, "tvR": tv_r,
+            "cal_ok": bool(flags & 1), "imu_ok": bool(flags & 2),
+            "manual_hold": bool(flags & 4)}
 
 
 def decode_pose(payload: bytes) -> dict:
