@@ -1,4 +1,4 @@
-﻿#include "stm32f10x.h"
+#include "stm32f10x.h"
 #include <math.h>
 #include "Delay.h"
 #include "Millis.h"
@@ -24,8 +24,13 @@
 #define SWAP_LR        0   /* 0=不交换；之前判断左右反是按键锁存造成的，不是接线 */
 #define STOP_ON_BOOT   1            /* 1 = 上电初始停车，等指令；0 = 立即按上次目标 */
 
+#define MAP_YAW_OFFSET_DEG 45.0f   /* 地图方向相对车头偏移：起点(1,1)，车头朝地图45° */
+#define START_X_MM 1000.0f
+#define START_Y_MM 1000.0f
+
 static PID  pidL, pidR;
-static float pos_x = 3000.0f, pos_y = 3000.0f;   /* 场地中心 */
+static float pos_x = START_X_MM, pos_y = START_Y_MM;
+static float map_yaw = MAP_YAW_OFFSET_DEG;
 static float vL = 0.0f, vR = 0.0f;
 static float vLf = 0.0f, vRf = 0.0f;   /* 滤波后的轮速 */
 static uint32_t last_ms = 0;
@@ -160,6 +165,9 @@ int main(void)
         {
             yaw = 0.0f;
         }
+        map_yaw = yaw + MAP_YAW_OFFSET_DEG;
+        while (map_yaw >  180.0f) map_yaw -= 360.0f;
+        while (map_yaw < -180.0f) map_yaw += 360.0f;
 
         /* 3. 指令 */
         Protocol_Feed();
@@ -319,7 +327,7 @@ int main(void)
         }
         else if (Nav_IsActive())
         {
-            Nav_Update(pos_x, pos_y, yaw, &tvL, &tvR, dt);
+            Nav_Update(pos_x, pos_y, map_yaw, &tvL, &tvR, dt);
         }
         else
         {
@@ -378,8 +386,8 @@ int main(void)
             manual_dR += vR * dt;
         }
 
-        pos_x += (vL + vR) * 0.5f * cosf(yaw * DEG2RAD) * dt;
-        pos_y += (vL + vR) * 0.5f * sinf(yaw * DEG2RAD) * dt;
+        pos_x += (vL + vR) * 0.5f * cosf(map_yaw * DEG2RAD) * dt;
+        pos_y += (vL + vR) * 0.5f * sinf(map_yaw * DEG2RAD) * dt;
 
         /* 7. 遥测 20Hz */
         tele_tick++;
@@ -387,7 +395,7 @@ int main(void)
         {
             tele_tick = 0;
             Protocol_SendPose((int16_t)pos_x, (int16_t)pos_y,
-                              (int16_t)(yaw * 10.0f),
+                              (int16_t)(map_yaw * 10.0f),
                               (int16_t)((vL + vR) * 0.5f));
         }
 
