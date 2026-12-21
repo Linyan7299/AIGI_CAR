@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AEAI 地面站</title>
+  <link rel="icon" href="/assets/emblem.ico">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <div class="glow glow-a"></div>
+    <div class="glow glow-b"></div>
+    <div class="grid"></div>
+  </div>
+
+  <div class="app">
+    <header class="topbar glass">
+      <div class="brand">
+        <img class="brand-emblem" src="/assets/emblem.png" alt="">
+        <div class="brand-name">AEAI 地面站</div>
+      </div>
+      <div class="top-status">
+        <div id="mode-chip" class="chip mode-chip">离线</div>
+        <div id="conn-chip" class="chip conn-chip">
+          <span class="conn-dot"></span>
+          <span id="conn-text">COM7 · 等待</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="map-panel glass">
+        <div class="panel-head">
+          <div class="panel-title">位置轨迹</div>
+          <div class="position-readout">
+            <span>X <b id="x-value">—</b> m</span>
+            <span>Y <b id="y-value">—</b> m</span>
+          </div>
+        </div>
+        <div class="map-stage" id="map-stage">
+          <canvas id="map"></canvas>
+        </div>
+      </section>
+
+      <aside class="right-column">
+        <section class="telemetry-panel glass">
+          <div class="metric-row">
+            <div class="metric">
+              <div class="metric-label">车速</div>
+              <div class="metric-value">
+                <span id="speed-value">0.00</span><span class="metric-unit">m/s</span>
+              </div>
+            </div>
+            <div class="metric metric-rpm">
+              <div class="metric-label">转速</div>
+              <div class="metric-value">
+                <span id="rpm-value">0</span><span class="metric-unit">RPM</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="attitude-row">
+            <div class="attitude-item">
+              <div class="attitude-label">航向</div>
+              <div class="attitude-value"><span id="yaw-value">0.0</span><span class="degree">°</span></div>
+            </div>
+            <div class="attitude-item">
+              <div class="attitude-label">俯仰</div>
+              <div class="attitude-value"><span id="pitch-value">0.0</span><span class="degree">°</span></div>
+            </div>
+            <div class="attitude-item">
+              <div class="attitude-label">横滚</div>
+              <div class="attitude-value"><span id="roll-value">0.0</span><span class="degree">°</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-panel glass">
+          <div class="sliders">
+            <div class="slider-group">
+              <div class="slider-head">
+                <span class="slider-label">前进速度</span>
+                <span class="slider-value"><span id="speed-set">0.50</span><span class="slider-unit">m/s</span></span>
+              </div>
+              <div class="slider-row">
+                <button id="speed-minus" class="step-btn" aria-label="减小速度">−</button>
+                <input id="speed-slider" class="range" type="range" min="0.10" max="1.00" step="0.01" value="0.50" aria-label="前进速度">
+                <button id="speed-plus" class="step-btn" aria-label="增加速度">+</button>
+              </div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <span class="slider-label">转向速度</span>
+                <span class="slider-value"><span id="turn-set">30</span><span class="slider-unit">°/s</span></span>
+              </div>
+              <div class="slider-row">
+                <button id="turn-minus" class="step-btn" aria-label="减小转向速度">−</button>
+                <input id="turn-slider" class="range" type="range" min="5" max="120" step="1" value="30" aria-label="转向速度">
+                <button id="turn-plus" class="step-btn" aria-label="增加转向速度">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="key-row" aria-label="方向控制">
+            <button id="key-w" class="key-btn" aria-label="前进">
+              <span class="keycap">W</span><span>前进</span>
+            </button>
+            <button id="key-a" class="key-btn" aria-label="左转">
+              <span class="keycap">A</span><span>左转</span>
+            </button>
+            <button id="key-d" class="key-btn" aria-label="右转">
+              <span class="keycap">D</span><span>右转</span>
+            </button>
+          </div>
+
+          <div class="action-row">
+            <button id="straight-btn" class="action-btn straight-btn" aria-label="直行五米">直行 5m</button>
+            <button id="estop-btn" class="action-btn estop-btn" aria-label="急停">急停</button>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

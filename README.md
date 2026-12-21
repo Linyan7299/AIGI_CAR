@@ -1,42 +1,45 @@
-﻿# AEAI 小车 · 地面站与底盘控制
+# AEAI 小车 · 最终地面站与底盘控制
 
 无人机方向嵌入式软件组终轮考核项目。
 
-载体：R3X 四轮两驱底盘；主控：STM32F103RCT6；无线：HC-05 蓝牙；
-电脑地面站（Python/tkinter）显示轨迹、遥测，并支持点击到点、键盘 W/A/D、手机网页/倾角遥控。
+载体：R3X 四轮两驱底盘；主控：STM32F103RCT6；无线：HC-05；执行：TB6612；
+姿态：MPU6050；显示：0.96 寸 OLED。
 
-## 目录结构（按步骤）
+> **最终版在 `delivery/step11_最终版/`。**
+> 之前的 `step08_地面站与模拟`（Tkinter 旧地面站 + 模拟 + 手机端）和
+> `step09_整车固件`（旧固件）保留为开发历史；最终通信协议、界面和操作方式
+> 以 step11 为准。
 
-```
-delivery/
-├─ step01_硬件与接线/       [README](delivery/step01_硬件与接线/README.md) 接线图、硬件说明、车体组装
-├─ step02_点灯/             [README](delivery/step02_点灯/README.md) check01_LED
-├─ step03_电机/             [README](delivery/step03_电机/README.md) check02、check03
-├─ step04_编码器/           [README](delivery/step04_编码器/README.md) check04_encoder
-├─ step05_姿态/             [README](delivery/step05_姿态/README.md) check05、check08
-├─ step06_直线行驶/         [README](delivery/step06_直线行驶/README.md) check06_straight_line
-├─ step07_蓝牙/             [README](delivery/step07_蓝牙/README.md) check07_ble_led_pwm
-├─ step08_地面站与模拟/     [README](delivery/step08_地面站与模拟/README.md) groundstation + sim
-├─ step09_整车固件/         [README](delivery/step09_整车固件/README.md) car（最终固件）
-└─ step10_调试花絮/        [README](delivery/step10_调试花絮/README.md) 调试过程视频
-```
+## 最终版（step11）
 
-## 完成情况
+| 内容 | 位置 |
+|---|---|
+| 桌面地面站源码与说明 | `delivery/step11_最终版/groundstation/` |
+| 可直接运行的桌面程序 | `delivery/step11_最终版/groundstation/dist/AEAI_GroundStation/AEAI_GroundStation.exe` |
+| Keil 整车固件 | `delivery/step11_最终版/car/gc.uvprojx` |
+| 已编译 hex | `delivery/step11_最终版/firmware.hex` |
+| 最终版说明 | `delivery/step11_最终版/README.md` |
 
-| 步骤 | 状态 | 结论 |
-|---|---|---|
-| 硬件与接线 | ✅ | 电池 → TB6612 3V3 → RCT6 3V3 |
-| 点灯 | ✅ | PA8 1Hz 闪 |
-| 电机 | ✅ | 单轮、双轮正反转正常 |
-| 编码器 | ✅ | OLED 显示计数，一圈约 1456 |
-| 姿态 | ✅ | MPU6050 ID=0x68，六轴正常；含去噪演示 |
-| 直线行驶 | ✅ | 航向闭环可走直 |
-| 蓝牙 | ✅ | HC-05 透传，9600，LED 调光验证通过 |
-| 地面站 | ✅ | 轨迹/遥测/到点/WAD/速度/急停/5m直线测试 |
-| 手机端 | ✅ | 按钮 + 倾角体感（HTTPS）+ 5m直线测试，可控制模拟车 |
-| 整车固件 | ✅ | 0 error 0 warning |
-| 5m 直线 δ<1.0° | 🔄 | 固件已实现“5m直线测试”，待实测/录像 |
-| 视频/邮件 | 🔄 | 脚本已备，晚上拍摄 |
+### 已完成
+
+- 桌面地面站改为蓝色 / 浅黄色玻璃拟态界面，大字号，不堆提示小字。
+- 串口 COM7 @ 9600，启动自动连接并重连；通信帧带 CRC8。
+- 6×6m 地图，起始 `(1,1)m`，车头为地图右上 45°；实时轨迹和到点导航。
+- 显示车速、航向、俯仰、横滚、位置、编码器实测平均轮轴转速、模式和连接状态。
+- W/A/D 沿用原操作：点一下开始、再点一下停；A/D 互斥；W+A 或 W+D 画弧。
+- 前进速度 0.10～1.00 m/s；转向角速度 5～120 °/s，独立于前进速度。
+- 直行 5m 按钮、急停锁存/解除、地图点击到点。
+- 固件：中断发送串口、有界协议解析、速度/航向闭环、5m 前非阻塞陀螺校准、
+  链路看门狗、串口看门狗、独立看门狗、异常复位。
+
+### 待实车验证
+
+- 5m 直线在 0.1 / 0.5 / 1.0 m/s 下的横向偏差与 PID 整定。
+- 实车编码器方向、左右转向方向确认。
+- ST-Link 烧录与 COM7 蓝牙链路。
+- 最终演示视频。
+
+详细状态和验证步骤见 `delivery/step11_最终版/README.md`。
 
 ## 硬件
 
@@ -49,91 +52,62 @@ delivery/
 | 电池 | 12V 锂电池 | 接 TB6612 Vin+ |
 | 姿态 | MPU6050 | PB10/PB11 软件 I2C |
 | 显示 | 0.96 寸 OLED | PB8/PB9 软件 I2C |
-| 无线 | HC-05 | USART2 PA2/PA3，**需 5V 供电** |
+| 无线 | HC-05 | USART2 PA2/PA3，VCC 需 5V |
 | 下载 | ST-Link V2 | J1：3V3/GND/DIO/CLK |
 
 ## 编译与烧录
 
-1. Keil MDK 打开对应 `gc.uvprojx`
-2. Device=STM32F103RC，启动文件 `startup_stm32f10x_hd.s`
-3. Build(F7) → Download(F8)
-4. Debugger=ST-Link，Port=SW，Flash 算法 High-density 256K
+1. Keil MDK 打开 `delivery/step11_最终版/car/gc.uvprojx`。
+2. Device = STM32F103RC，启动文件 `startup_stm32f10x_hd.s`。
+3. 工程已配置 ST-Link / SW 调试和 High-density Flash loader。
+4. F7 编译，F8 下载；也可以直接使用 `delivery/step11_最终版/firmware.hex`。
+5. 如果 ST-Link 连接失败，检查驱动、SWD 接线和目标板供电。
 
-## 串口参数
+## 串口
 
-- 波特率 **9600**（HC-05 出厂默认）
-- 8N1
-- 蓝牙口在设备管理器「蓝牙链接上的标准串行」里，本机为 **COM7**（port.txt 可改）
+- COM7，**9600**，8N1。
+- 蓝牙串口由 HC-05 提供，设备管理器里为「蓝牙链接上的标准串行」。
+- 车端上电并连上 HC-05 后，地面站会自动打开 COM7。
 
-## 地面站（桌面）
+## 最终协议
+
+`AA 55 | LEN | TYPE | PAYLOAD | CRC8(poly=0x07, init=0)`
+
+| TYPE | 方向 | 载荷 | 说明 |
+|---|---|---|---|
+| 0x02 | 车下行 | x_mm、y_mm、speed_mms | 到点导航 |
+| 0x03 | 车下行 | 无 | 急停并锁存 |
+| 0x07 | 车下行 | dist_mm、speed_mms | 直线（5m 按钮） |
+| 0x08 | 车下行 | v_mms、yaw_rate_dps | 手动直行 + 转向 |
+| 0x09 | 车下行 | 无 | 心跳 |
+| 0x0A | 车下行 | 无 | 解除急停 |
+| 0x10 | 车上行 | 18 字节遥测 | 位置、姿态、速度、RPM、模式、flags、seq |
+
+旧 step08 的 `DRIVE(0x04) / SPIN(0x05) / POSE(0x01) / STATUS(0x09 上行)` 不再用于最终固件。
+
+## 目录结构
 
 ```
-delivery\step08_地面站与模拟\groundstation\run_station.bat
+delivery/
+├─ step01_硬件与接线/       [README](delivery/step01_硬件与接线/README.md) 接线、硬件说明
+├─ step02_点灯/             [README](delivery/step02_点灯/README.md) check01_LED
+├─ step03_电机/             [README](delivery/step03_电机/README.md) check02、check03
+├─ step04_编码器/           [README](delivery/step04_编码器/README.md) check04_encoder
+├─ step05_姿态/             [README](delivery/step05_姿态/README.md) check05、check08
+├─ step06_直线行驶/         [README](delivery/step06_直线行驶/README.md) check06
+├─ step07_蓝牙/             [README](delivery/step07_蓝牙/README.md) check07
+├─ step08_地面站与模拟/     [README](delivery/step08_地面站与模拟/README.md) 旧版 Tkinter 地面站、模拟、手机端
+├─ step09_整车固件/         [README](delivery/step09_整车固件/README.md) 旧版整车固件
+├─ step10_调试花絮/         [README](delivery/step10_调试花絮/README.md) 调试过程视频
+├─ step11_最终版/           [README](delivery/step11_最终版/README.md) 最终地面站 + 最终固件
+├─ 最终交付清单.md
+├─ 视频拍摄脚本.md
+└─ 视频口播脚本.md
 ```
 
-- 串口：COM7 + 9600
-- 画布点击 → 到点导航
-- W/A/D 手动（前进/左转/右转），J/K 原地转 360°，空格急停
-- 速度滑块 60~600 mm/s
-- 模拟模式可脱离小车
+## 提交
 
-通信协议：`AA 55 | LEN | TYPE | payload | CRC8(0x07)`
-
-| 类型 | 方向 | 作用 |
-|---|---|---|
-| 0x01 | 车上行 | POSE：x,y(mm) yaw(0.1°) v(mm/s) |
-| 0x02 | 车下行 | TARGET：x,y(mm) |
-| 0x03 | 车下行 | STOP |
-| 0x04 | 车下行 | DRIVE：左右轮目标速度 |
-| 0x05 | 车下行 | SPIN：原地转指定角度 |
-| 0x06 | 车下行 | LED（测试用） |
-| 0x07 | 车下行 | STRAIGHT：距离(mm) + 速度(mm/s)，航向保持直行 |
-| 0x09 | 车上行 | STATUS：模式/编码器方向/校准位/接收指令计数/轮速目标 |
-
-## 手机端
-
-- `run_phone.bat`：连真车（COM7，9600）
-- `run_phone_sim.bat`：控制电脑里的模拟车（先开地面站并选「模拟」）
-- 手机打开控制台打印的 `https://IP:8443`（体感必须 https）
-- 横放使用：前后倾=速度，左右倾=转向角
-- 页面开关：横放、前后反向、左右反向、平放校准、方向校准
-- 速度滑块 60~600 mm/s，满速倾角 60°
-
-## 交付文档
-
-- [最终交付清单](delivery/最终交付清单.md)
-- [视频拍摄脚本](delivery/视频拍摄脚本.md)\n\n## 调试花絮
-
-- `delivery/step10_调试花絮/调试花絮1.mp4`
-- `delivery/step10_调试花絮/调试花絮2.mp4`
-- `delivery/step10_调试花絮/调试花絮3.mp4`
-- `delivery/step10_调试花絮/调试花絮4.mp4`
-
-## 说明（最新）
-
-- 方向：W 前进（航向闭环）、A 左转、D 右转；A/D 互斥，点一下开始、再点一下停
-- 当前 `SWAP_LR=0`（A 左 D 右）；若改电机/编码器接线，需重新校向
-- 地图 6×6m；串口连接自动清旧轨迹
-- 转向速度固定 150mm/s，不受速度滑块影响
-- 手机体感：开启→平放校准→前倾点“方向校准”→左倾点“方向校准”
-- 后退、绕前端功能已删除
-- 5m 直线：桌面“5m 直线”按钮（快捷键 G）、手机“5m 直线测试”按钮，或 `STRAIGHT` 帧（5000mm@250mm/s）
-- 编码器方向校准：上电没读到会自动重试；地面站底部状态栏显示 模式/收指令计数/编码器是否已校准\n\n## 已知问题
-
-| 现象 | 原因 | 处理 |
-|---|---|---|
-| 主控 5V 不亮 | 驱动板 5V 非输出 | 3V3 → RCT6 3V3 |
-| HC-05 搜不到 | 3.3V 供电不足 | VCC 接 5V |
-| WK-UP 键无反应 | 按键坏 | 用 K2 启动、K1 调参 |
-| 蓝牙口打不开 | 占位口/被占用 | 用 port.txt 指定的 COM7 |
-| 闭环打转 | 电机/编码器方向 | 上电自校准自动纠正 |
-| YAW 漂移 | 陀螺积分 | 5m 内可接受 |
-
-## 说明
-
-按实际调试过程记录：做了什么、测到什么、结论是什么；失败尝试也保留。
-
-
-
-
-
+- 仓库：https://github.com/Linyan7299/AIGI_CAR
+- 任务书要求把仓库 URL 发送至：3412142826@qq.com
+- 最终视频尚未录制；拍摄脚本中的旧地面站、旧速度范围和旧按键行为已不适用于
+  step11，录制前以 step11 README 的实际界面和操作说明为准。
