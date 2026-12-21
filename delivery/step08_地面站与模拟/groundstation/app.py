@@ -2,6 +2,7 @@
 """AEAI 小车地面站 v1 —— tkinter 实时轨迹 / 遥测 / 点击到点。"""
 import csv
 import math
+import os
 import queue
 import time
 import tkinter as tk
@@ -36,6 +37,7 @@ class GroundStation(tk.Tk):
         self.poses = queue.Queue()
         self.trail = []
         self._last_trail = None
+        self._got_pose = False
         self._fx = None
         self._fy = None
         self.target = None
@@ -119,6 +121,7 @@ class GroundStation(tk.Tk):
         self.port.pack(side="left")
         self.baud = ttk.Combobox(row2, width=7, state="readonly",
                                  values=["9600", "115200"])
+        self.port.set(self._default_port())
         self.baud.set("9600")
         self.baud.pack(side="left", padx=(4, 0))
         tk.Button(row2, text="刷新", command=self._refresh_ports, relief="flat",
@@ -293,14 +296,31 @@ class GroundStation(tk.Tk):
                     return 3
                 return 2
 
-            items = [p.device for p in sorted(ports, key=score)]
+            items = [p.device for p in sorted(ports, key=score)
+                     if "000000000000" not in (p.hwid or "")]
             return items or ["（无）"]
         except Exception:
             return ["（无）"]
 
+    def _default_port(self):
+        ports = self._ports()
+        want = ""
+        try:
+            cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "port.txt")
+            with open(cfg, encoding="utf-8") as f:
+                want = f.read().strip()
+        except Exception:
+            pass
+        if want in ports:
+            return want
+        return ports[0] if ports else ""
+
     def _refresh_ports(self):
-        self.port["values"] = self._ports()
-        self._log("已刷新串口列表")
+        vals = self._ports()
+        self.port["values"] = vals
+        if self.port.get() not in vals:
+            self.port.set(self._default_port())
+        self._log("已刷新端口列表")
 
     def _on_mode(self):
         if self.mode.get() == "serial":
@@ -335,29 +355,34 @@ class GroundStation(tk.Tk):
         if getattr(self, "_connecting", False):
             return
 
-        cands = [self.port.get()] + [p for p in self._ports() if p != self.port.get()]
-        cands = [p for p in cands if p and not p.startswith("（")]
-        if not cands:
-            messagebox.showwarning("串口", "没有可用串口")
+        port = self.port.get() or self._default_port()
+        if not port or port.startswith("（"):
+            messagebox.showwarning("提示", "没有可用串口")
             return
 
         baud = int(self.baud.get())
         self._connecting = True
         self.btn_conn.configure(text="连接中…", bg="#9ca3af")
-        self._log("正在连接 %s @%d ...（蓝牙可能要几秒）" % (cands[0], baud))
+        self._log("正在连接 %s @%d ..." % (port, baud))
         import threading
-        threading.Thread(target=self._open_serial, args=(cands, baud), daemon=True).start()
+        threading.Thread(target=self._open_serial, args=(port, baud), daemon=True).start()
 
-    def _open_serial(self, cands, baud):
-        errs = []
-        for port in cands:
+    def _open_serial(self, port, baud):
+        """在 15 秒内重试同一个端口：HC-05 刚上电时 BT 串口会先失败几次。"""
+        t0 = time.time()
+        last = None
+        while time.time() - t0 < 20.0:
             try:
                 src = sources.SerialSource(port, baud)
                 self.after(0, self._conn_ok, port, baud, src)
                 return
             except Exception as exc:
-                errs.append("%s: %s" % (port, exc))
-        self.after(0, self._conn_fail, errs)
+                last = exc
+                if time.time() - t0 - getattr(self, "_last_wait_log", -99) > 2.5:
+                    self._last_wait_log = time.time() - t0
+                    self.after(0, self._log, "等待 HC-05 就绪… %s" % str(exc)[:40])
+                time.sleep(0.5)
+        self.after(0, self._conn_fail, ["%s: %s" % (port, last)])
 
     def _conn_ok(self, port, baud, src):
         # 新连接：清掉旧轨迹，避免模拟/上次的轨迹连到真车位置上
@@ -369,6 +394,8 @@ class GroundStation(tk.Tk):
         self._fx = None
         self._fy = None
         self._state = dict(self.pose)
+        self._got_pose = False
+        self._log("串口已打开，等待小车遥测…")
         self.focus_set()
         self._connecting = False
         self.source = src
@@ -575,6 +602,9 @@ class GroundStation(tk.Tk):
                     self._fx += 0.35 * (p["x"] - self._fx)
                     self._fy += 0.35 * (p["y"] - self._fy)
                 p = {"x": self._fx, "y": self._fy, "yaw": p["yaw"], "v": p["v"]}
+                if not getattr(self, "_got_pose", False):
+                    self._got_pose = True
+                    self._log("收到小车遥测，已就绪")
                 self.pose = p
                 self._state = {"x": p["x"], "y": p["y"], "yaw": p["yaw"], "v": p["v"]}
                 if (self._last_trail is None or
