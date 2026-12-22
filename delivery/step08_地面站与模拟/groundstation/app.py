@@ -54,8 +54,10 @@ class GroundStation(tk.Tk):
         self._rawtime = {}
         self._drive_job = None
         self._build_ui()
-        self._start_sim()
+        self.mode.set("serial")
+        self._on_mode()
         self._start_remote()
+        self.after(600, self._toggle_conn)
         self.focus_set()
         for k, name in (("W", "up"), ("A", "left"), ("D", "right"),
                         ("Up", "up"),
