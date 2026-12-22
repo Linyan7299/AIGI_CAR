@@ -172,7 +172,7 @@ class GroundStation(tk.Tk):
         tip.pack(fill="x", pady=(12, 0))
         tk.Label(tip, text="键盘遥控", bg=PANEL, fg=ACCENT,
                  font=("Microsoft YaHei", 10, "bold")).pack(anchor="w", padx=12, pady=(8, 2))
-        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转（点一下开始，再点一下停）", bg=PANEL, fg=INK,
+        tk.Label(tip, text="W/↑ 前进   A/← 左转   D/→ 右转（按住才走，松开即停）", bg=PANEL, fg=INK,
                  font=("Microsoft YaHei", 9)).pack(anchor="w", padx=12)
         tk.Label(tip, text="（方向键同样可用；A/D 互斥，按左就左转，按右就右转）", bg=PANEL, fg=MUTED,
                  font=("Microsoft YaHei", 8)).pack(anchor="w", padx=12)
